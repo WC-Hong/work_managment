@@ -4,6 +4,7 @@
 //! 對外只提供 [`Schedule`] 的方法。
 
 mod calendar;
+mod items;
 mod schema;
 mod types;
 
@@ -50,7 +51,8 @@ impl Schedule {
 
     pub fn create_work(&self, input: WorkInput) -> Result<i64> {
         let input = self.prepare(input, (0, Status::Todo))?;
-        self.conn.execute(
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute(
             "INSERT INTO work (name, start_date, end_date, urgency, status, estimate_hours, progress, note)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             params![
@@ -64,14 +66,18 @@ impl Schedule {
                 input.note,
             ],
         )?;
-        Ok(self.conn.last_insert_rowid())
+        let work_id = tx.last_insert_rowid();
+        items::replace(&tx, work_id, &input.items)?;
+        tx.commit()?;
+        Ok(work_id)
     }
 
     /// 用表單送出的內容整個取代一筆工作。
     pub fn update_work(&self, work_id: i64, input: WorkInput) -> Result<()> {
         let current = self.get_work(work_id)?;
         let input = self.prepare(input, (current.progress, current.status))?;
-        self.conn.execute(
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute(
             "UPDATE work SET name = ?2, start_date = ?3, end_date = ?4, urgency = ?5, status = ?6,
                  estimate_hours = ?7, progress = ?8, note = ?9
              WHERE work_id = ?1",
@@ -87,6 +93,8 @@ impl Schedule {
                 input.note,
             ],
         )?;
+        items::replace(&tx, work_id, &input.items)?;
+        tx.commit()?;
         Ok(())
     }
 
@@ -113,7 +121,7 @@ impl Schedule {
             .ok_or(Error::WorkNotFound(work_id))?;
         Ok(WorkDetail {
             summary,
-            items: vec![],
+            items: items::load(&self.conn, work_id)?,
         })
     }
 
@@ -134,6 +142,7 @@ impl Schedule {
             estimate_hours,
             progress,
             note: normalize_note(input.note),
+            items: items::prune(input.items)?,
         })
     }
 
@@ -156,6 +165,7 @@ struct Prepared {
     estimate_hours: f64,
     progress: u8,
     note: Option<String>,
+    items: Vec<WorkItemInput>,
 }
 
 /// 進度有變時由進度決定狀態；否則狀態改成 Done 時把進度設為 100。

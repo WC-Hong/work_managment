@@ -3,8 +3,11 @@ import { confirm } from "@tauri-apps/plugin-dialog";
 import { api, STATUS_LABELS, Status, URGENCY_LABELS, Urgency, WorkInput } from "./api";
 import { EstimateInput } from "./EstimateInput";
 import { Modal } from "./Modal";
+import { FormItem, fromSaved, toInput, WorkItemTree } from "./WorkItemTree";
 
-const EMPTY: WorkInput = {
+type FormState = Omit<WorkInput, "items"> & { items: FormItem[] };
+
+const EMPTY: FormState = {
   name: "",
   startDate: "",
   endDate: "",
@@ -25,8 +28,8 @@ interface Props {
 
 export function WorkForm({ workId, onClose, onSaved }: Props) {
   const editing = workId !== undefined;
-  const [form, setForm] = useState<WorkInput>(EMPTY);
-  const [initial, setInitial] = useState<WorkInput>(EMPTY);
+  const [form, setForm] = useState<FormState>(EMPTY);
+  const [initial, setInitial] = useState<FormState>(EMPTY);
   const [loading, setLoading] = useState(editing);
   const [error, setError] = useState<string | null>(null);
   // 使用者在最後一次改日期之後是否手動改過預估工時。沒改過時送 null，由後端計算。
@@ -39,7 +42,7 @@ export function WorkForm({ workId, onClose, onSaved }: Props) {
     api
       .getWork(workId)
       .then((w) => {
-        const loaded: WorkInput = {
+        const loaded: FormState = {
           name: w.name,
           startDate: w.startDate,
           endDate: w.endDate,
@@ -48,7 +51,7 @@ export function WorkForm({ workId, onClose, onSaved }: Props) {
           estimateHours: w.estimateHours,
           progress: w.progress,
           note: w.note,
-          items: [],
+          items: fromSaved(w.items),
         };
         setForm(loaded);
         setInitial(loaded);
@@ -59,7 +62,7 @@ export function WorkForm({ workId, onClose, onSaved }: Props) {
 
   const dirty = JSON.stringify(form) !== JSON.stringify(initial);
 
-  const set = <K extends keyof WorkInput>(key: K, value: WorkInput[K]) =>
+  const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
 
   async function setDate(key: "startDate" | "endDate", value: string) {
@@ -95,7 +98,11 @@ export function WorkForm({ workId, onClose, onSaved }: Props) {
   async function save(e: FormEvent) {
     e.preventDefault();
     if (rangeInvalid) return;
-    const input = { ...form, estimateHours: estimateManual ? form.estimateHours : null };
+    const input: WorkInput = {
+      ...form,
+      estimateHours: estimateManual ? form.estimateHours : null,
+      items: toInput(form.items),
+    };
     try {
       if (workId === undefined) await api.createWork(input);
       else await api.updateWork(workId, input);
@@ -205,6 +212,10 @@ export function WorkForm({ workId, onClose, onSaved }: Props) {
               onChange={(e) => set("note", e.target.value || null)}
             />
           </label>
+          <div>
+            詳細工作內容
+            <WorkItemTree items={form.items} onChange={(items) => set("items", items)} />
+          </div>
         </fieldset>
         {error && <p className="field-error">{error}</p>}
         <div className="actions">
