@@ -7,6 +7,7 @@ export function WorkList() {
   const [works, setWorks] = useState<WorkSummary[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -47,7 +48,9 @@ export function WorkList() {
         <tbody>
           {works.map((w) => (
             <tr key={w.workId}>
-              <td>{w.name}</td>
+              <td className="editable cell-name" title="開啟修改視窗" onClick={() => setEditingId(w.workId)}>
+                {w.name}
+              </td>
               <td>{w.startDate}</td>
               <td>{w.endDate}</td>
               <td>{URGENCY_LABELS[w.urgency]}</td>
@@ -62,6 +65,9 @@ export function WorkList() {
         </tbody>
       </table>
       {creating && <WorkForm onClose={() => setCreating(false)} onSaved={refresh} />}
+      {editingId !== null && (
+        <WorkForm workId={editingId} onClose={() => setEditingId(null)} onSaved={refresh} />
+      )}
     </div>
   );
 }

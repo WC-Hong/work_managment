@@ -47,8 +47,22 @@ export interface WorkSummary {
   note: string | null;
 }
 
+export interface WorkItem {
+  itemId: number;
+  content: string;
+  done: boolean;
+  children: WorkItem[];
+}
+
+export interface WorkDetail extends WorkSummary {
+  items: WorkItem[];
+}
+
 export const api = {
   listWorks: () => invoke<WorkSummary[]>("list_works"),
   computeEstimate: (start: string, end: string) => invoke<number>("compute_estimate", { start, end }),
+  getWork: (workId: number) => invoke<WorkDetail>("get_work", { workId }),
   createWork: (input: WorkInput) => invoke<number>("create_work", { input }),
+  updateWork: (workId: number, input: WorkInput) => invoke<void>("update_work", { workId, input }),
+  deleteWork: (workId: number) => invoke<void>("delete_work", { workId }),
 };

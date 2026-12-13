@@ -12,6 +12,7 @@ use schedule::Schedule;
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
@@ -23,6 +24,9 @@ pub fn run() {
             commands::list_works,
             commands::compute_estimate,
             commands::create_work,
+            commands::get_work,
+            commands::update_work,
+            commands::delete_work,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

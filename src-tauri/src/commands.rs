@@ -4,7 +4,7 @@ use std::sync::Mutex;
 
 use tauri::State;
 
-use crate::schedule::{Schedule, WorkInput, WorkSummary};
+use crate::schedule::{Schedule, WorkDetail, WorkInput, WorkSummary};
 
 pub struct AppState(pub Mutex<Schedule>);
 
@@ -31,4 +31,19 @@ pub fn compute_estimate(state: State<AppState>, start: String, end: String) -> C
 #[tauri::command]
 pub fn create_work(state: State<AppState>, input: WorkInput) -> CmdResult<i64> {
     with(&state, |s| s.create_work(input))
+}
+
+#[tauri::command]
+pub fn get_work(state: State<AppState>, work_id: i64) -> CmdResult<WorkDetail> {
+    with(&state, |s| s.get_work(work_id))
+}
+
+#[tauri::command]
+pub fn update_work(state: State<AppState>, work_id: i64, input: WorkInput) -> CmdResult<()> {
+    with(&state, |s| s.update_work(work_id, input))
+}
+
+#[tauri::command]
+pub fn delete_work(state: State<AppState>, work_id: i64) -> CmdResult<()> {
+    with(&state, |s| s.delete_work(work_id))
 }

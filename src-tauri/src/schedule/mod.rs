@@ -90,6 +90,17 @@ impl Schedule {
         Ok(())
     }
 
+    /// 刪除工作；它的詳細工作內容透過外鍵 cascade 一起刪除。
+    pub fn delete_work(&self, work_id: i64) -> Result<()> {
+        let n = self
+            .conn
+            .execute("DELETE FROM work WHERE work_id = ?1", [work_id])?;
+        if n == 0 {
+            return Err(Error::WorkNotFound(work_id));
+        }
+        Ok(())
+    }
+
     pub fn get_work(&self, work_id: i64) -> Result<WorkDetail> {
         let summary = self
             .conn
