@@ -93,6 +93,17 @@ pub struct WorkItemInput {
     pub children: Vec<WorkItemInput>,
 }
 
+/// 在表格上直接修改的單一欄位。
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(tag = "field", content = "value", rename_all = "camelCase")]
+pub enum WorkPatch {
+    StartDate(String),
+    EndDate(String),
+    Urgency(Urgency),
+    Status(Status),
+    Estimate(f64),
+}
+
 /// 工作清單表格的一列。
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]

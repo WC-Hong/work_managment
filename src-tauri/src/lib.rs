@@ -26,6 +26,7 @@ pub fn run() {
             commands::create_work,
             commands::get_work,
             commands::update_work,
+            commands::patch_work,
             commands::delete_work,
         ])
         .run(tauri::generate_context!())

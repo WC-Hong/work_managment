@@ -303,3 +303,9 @@ td select {
   align-items: center;
   z-index: 20;
 }
+
+button.link {
+  border: none;
+  background: none;
+  padding: 0 4px;
+}

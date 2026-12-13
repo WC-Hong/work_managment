@@ -58,11 +58,19 @@ export interface WorkDetail extends WorkSummary {
   items: WorkItem[];
 }
 
+export type WorkPatch =
+  | { field: "startDate"; value: string }
+  | { field: "endDate"; value: string }
+  | { field: "urgency"; value: Urgency }
+  | { field: "status"; value: Status }
+  | { field: "estimate"; value: number };
+
 export const api = {
   listWorks: () => invoke<WorkSummary[]>("list_works"),
   computeEstimate: (start: string, end: string) => invoke<number>("compute_estimate", { start, end }),
   getWork: (workId: number) => invoke<WorkDetail>("get_work", { workId }),
   createWork: (input: WorkInput) => invoke<number>("create_work", { input }),
   updateWork: (workId: number, input: WorkInput) => invoke<void>("update_work", { workId, input }),
+  patchWork: (workId: number, patch: WorkPatch) => invoke<void>("patch_work", { workId, patch }),
   deleteWork: (workId: number) => invoke<void>("delete_work", { workId }),
 };

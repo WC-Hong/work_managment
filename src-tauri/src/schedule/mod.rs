@@ -98,6 +98,25 @@ impl Schedule {
         Ok(())
     }
 
+    /// 局部更新一個欄位，套用跟表單存檔相同的規則：改日期時重算預估工時、改狀態時連動進度。
+    pub fn patch_work(&self, work_id: i64, patch: WorkPatch) -> Result<()> {
+        let mut input = self.get_work(work_id)?.into_input();
+        match patch {
+            WorkPatch::StartDate(d) => {
+                input.start_date = d;
+                input.estimate_hours = None;
+            }
+            WorkPatch::EndDate(d) => {
+                input.end_date = d;
+                input.estimate_hours = None;
+            }
+            WorkPatch::Urgency(u) => input.urgency = u,
+            WorkPatch::Status(s) => input.status = s,
+            WorkPatch::Estimate(h) => input.estimate_hours = Some(h),
+        }
+        self.update_work(work_id, input)
+    }
+
     /// 刪除工作；它的詳細工作內容透過外鍵 cascade 一起刪除。
     pub fn delete_work(&self, work_id: i64) -> Result<()> {
         let n = self

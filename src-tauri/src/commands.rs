@@ -4,7 +4,7 @@ use std::sync::Mutex;
 
 use tauri::State;
 
-use crate::schedule::{Schedule, WorkDetail, WorkInput, WorkSummary};
+use crate::schedule::{Schedule, WorkDetail, WorkInput, WorkPatch, WorkSummary};
 
 pub struct AppState(pub Mutex<Schedule>);
 
@@ -46,4 +46,9 @@ pub fn update_work(state: State<AppState>, work_id: i64, input: WorkInput) -> Cm
 #[tauri::command]
 pub fn delete_work(state: State<AppState>, work_id: i64) -> CmdResult<()> {
     with(&state, |s| s.delete_work(work_id))
+}
+
+#[tauri::command]
+pub fn patch_work(state: State<AppState>, work_id: i64, patch: WorkPatch) -> CmdResult<()> {
+    with(&state, |s| s.patch_work(work_id, patch))
 }

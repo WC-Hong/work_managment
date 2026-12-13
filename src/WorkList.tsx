@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, STATUS_LABELS, URGENCY_LABELS, WorkSummary } from "./api";
-import { formatEstimate } from "./estimate";
+import { api, WorkSummary } from "./api";
 import { applySort, nextSort, NO_SORT, SortColumn, sortArrow, SortState } from "./sort";
 import { WorkForm } from "./WorkForm";
+import { WorkRow } from "./WorkRow";
 
 const COLUMNS: [SortColumn, string][] = [
   ["name", "工作名稱"],
@@ -27,7 +27,6 @@ export function WorkList() {
   const refresh = useCallback(async () => {
     try {
       setWorks(await api.listWorks());
-      setError(null);
     } catch (err) {
       setError(String(err));
     }
@@ -46,7 +45,14 @@ export function WorkList() {
         <button disabled>匯入資料</button>
         <button disabled>匯出資料</button>
       </div>
-      {error && <p className="field-error">{error}</p>}
+      {error && (
+        <p className="field-error">
+          {error}{" "}
+          <button className="link" onClick={() => setError(null)}>
+            ✕
+          </button>
+        </p>
+      )}
       <table className="works">
         <thead>
           <tr>
@@ -55,24 +61,18 @@ export function WorkList() {
                 {label} {sortArrow(sort, column)}
               </th>
             ))}
+            <th className="actions-col" />
           </tr>
         </thead>
         <tbody>
           {rows.map((w) => (
-            <tr key={w.workId}>
-              <td className="editable cell-name" title="開啟修改視窗" onClick={() => setEditingId(w.workId)}>
-                {w.name}
-              </td>
-              <td>{w.startDate}</td>
-              <td>{w.endDate}</td>
-              <td>{URGENCY_LABELS[w.urgency]}</td>
-              <td>{STATUS_LABELS[w.status]}</td>
-              <td>{formatEstimate(w.estimateHours)}</td>
-              <td>{w.progress}%</td>
-              <td className="note" title={w.note ?? ""}>
-                {w.note}
-              </td>
-            </tr>
+            <WorkRow
+              key={w.workId}
+              work={w}
+              onOpen={() => setEditingId(w.workId)}
+              onChanged={refresh}
+              onError={setError}
+            />
           ))}
         </tbody>
       </table>
