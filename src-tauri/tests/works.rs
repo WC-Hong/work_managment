@@ -140,36 +140,23 @@ fn update_validates_like_create() {
 }
 
 #[test]
-fn update_keeps_manual_estimate_when_dates_unchanged() {
+fn update_stores_the_submitted_estimate_even_when_dates_change() {
     let f = open();
     let id = f
         .schedule
         .create_work(work("A", "2026-01-05", "2026-01-09"))
         .unwrap();
-    let mut w = f.schedule.get_work(id).unwrap().into_input();
-    w.estimate_hours = Some(3.0);
-    f.schedule.update_work(id, w).unwrap();
-
-    let mut w = f.schedule.get_work(id).unwrap().into_input();
-    w.name = "renamed".into();
-    f.schedule.update_work(id, w).unwrap();
-
-    assert_eq!(f.schedule.get_work(id).unwrap().estimate_hours, 3.0);
-}
-
-#[test]
-fn update_recomputes_estimate_when_dates_change_without_new_manual_value() {
-    let f = open();
-    let mut w = work("A", "2026-01-05", "2026-01-09");
-    w.estimate_hours = Some(3.0);
-    let id = f.schedule.create_work(w).unwrap();
 
     let mut w = f.schedule.get_work(id).unwrap().into_input();
     w.end_date = "2026-01-06".into();
-    w.estimate_hours = None;
+    w.estimate_hours = 3.0;
     f.schedule.update_work(id, w).unwrap();
 
-    assert_eq!(f.schedule.get_work(id).unwrap().estimate_hours, 16.0);
+    let saved = f.schedule.get_work(id).unwrap();
+    assert_eq!(
+        (saved.end_date.as_str(), saved.estimate_hours),
+        ("2026-01-06", 3.0)
+    );
 }
 
 #[test]

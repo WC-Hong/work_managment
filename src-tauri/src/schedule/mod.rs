@@ -114,21 +114,22 @@ impl Schedule {
         Ok(work_id)
     }
 
-    /// 局部更新一個欄位，套用跟表單存檔相同的規則：改日期時重算預估工時、改狀態時連動進度。
+    /// 局部更新欄位，套用跟表單存檔相同的規則（改狀態時連動進度）。
     pub fn patch_work(&self, work_id: i64, patch: WorkPatch) -> Result<()> {
         let mut input = self.get_work(work_id)?.into_input();
         match patch {
-            WorkPatch::StartDate(d) => {
-                input.start_date = d;
-                input.estimate_hours = None;
-            }
-            WorkPatch::EndDate(d) => {
-                input.end_date = d;
-                input.estimate_hours = None;
+            WorkPatch::Dates {
+                start_date,
+                end_date,
+                estimate_hours,
+            } => {
+                input.start_date = start_date;
+                input.end_date = end_date;
+                input.estimate_hours = estimate_hours;
             }
             WorkPatch::Urgency(u) => input.urgency = u,
             WorkPatch::Status(s) => input.status = s,
-            WorkPatch::Estimate(h) => input.estimate_hours = Some(h),
+            WorkPatch::Estimate(h) => input.estimate_hours = h,
         }
         self.update_work(work_id, input)
     }
@@ -160,13 +161,9 @@ impl Schedule {
         })
     }
 
-    /// 驗證並套用業務規則：預估工時的預設值、進度與狀態的連動。
+    /// 驗證並套用進度與狀態的連動規則。
     fn prepare(&self, input: WorkInput, previous: (u8, Status)) -> Result<Prepared> {
         validate_work(&input)?;
-        let estimate_hours = match input.estimate_hours {
-            Some(h) => h,
-            None => self.compute_estimate(&input.start_date, &input.end_date)?,
-        };
         let (progress, status) = link_progress_and_status(previous, (input.progress, input.status));
         Ok(Prepared {
             name: input.name.trim().to_string(),
@@ -174,7 +171,7 @@ impl Schedule {
             end_date: input.end_date,
             urgency: input.urgency,
             status,
-            estimate_hours,
+            estimate_hours: input.estimate_hours,
             progress,
             note: normalize_note(input.note),
             items: items::prune(input.items)?,
@@ -338,9 +335,7 @@ fn validate_work(input: &WorkInput) -> Result<()> {
         check_len("備註", note, NOTE_MAX)?;
     }
     validate_range(&input.start_date, &input.end_date)?;
-    if let Some(h) = input.estimate_hours {
-        validate_estimate(h)?;
-    }
+    validate_estimate(input.estimate_hours)?;
     if input.progress > 100 {
         return Err(Error::Validation("進度必須在 0–100 之間".into()));
     }

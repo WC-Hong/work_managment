@@ -29,7 +29,8 @@ export function WorkRow({ work: w, onOpen, onChanged, onError }: Props) {
     onChanged();
   }
 
-  function commitDate(field: "startDate" | "endDate", value: string) {
+  /** 改日期時先重新計算預估工時，再跟日期一起存檔。 */
+  async function commitDate(field: "startDate" | "endDate", value: string) {
     // 用鍵盤輸入年份時會先出現 0002-… 這種中間值，等到是合理的年份才存檔。
     if (!value || value === w[field] || Number(value.slice(0, 4)) < 1900) return;
     const start = field === "startDate" ? value : w.startDate;
@@ -39,7 +40,16 @@ export function WorkRow({ work: w, onOpen, onChanged, onError }: Props) {
       onError("結束日期不能早於起始日期，已還原");
       return;
     }
-    patch({ field, value });
+    setEditing(null);
+    let estimateHours: number;
+    try {
+      estimateHours = await api.computeEstimate(start, end);
+    } catch (err) {
+      onError(String(err));
+      onChanged();
+      return;
+    }
+    patch({ field: "dates", value: { startDate: start, endDate: end, estimateHours } });
   }
 
   async function remove() {

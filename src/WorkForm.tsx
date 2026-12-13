@@ -14,7 +14,7 @@ const EMPTY: FormState = {
   endDate: "",
   urgency: 2,
   status: 0,
-  estimateHours: null,
+  estimateHours: 0,
   progress: 0,
   note: null,
   items: [],
@@ -33,9 +33,6 @@ export function WorkForm({ workId, onClose, onSaved }: Props) {
   const [initial, setInitial] = useState<FormState>(EMPTY);
   const [loading, setLoading] = useState(editing);
   const [error, setError] = useState<string | null>(null);
-  // 使用者在最後一次改日期之後是否手動改過預估工時。沒改過時送 null，由後端計算。
-  // 修改視窗一開始沿用已存的值，所以視為手動。
-  const [estimateManual, setEstimateManual] = useState(editing);
   const [autoEstimate, setAutoEstimate] = useState<number | null>(null);
 
   useEffect(() => {
@@ -69,7 +66,6 @@ export function WorkForm({ workId, onClose, onSaved }: Props) {
   async function setDate(key: "startDate" | "endDate", value: string) {
     const next = { ...form, [key]: value };
     setForm(next);
-    setEstimateManual(false);
     setAutoEstimate(null);
     if (next.startDate && next.endDate && next.endDate >= next.startDate) {
       try {
@@ -101,7 +97,6 @@ export function WorkForm({ workId, onClose, onSaved }: Props) {
     if (rangeInvalid) return;
     const input: WorkInput = {
       ...form,
-      estimateHours: estimateManual ? form.estimateHours : null,
       items: toInput(form.items),
     };
     try {
@@ -177,13 +172,8 @@ export function WorkForm({ workId, onClose, onSaved }: Props) {
           <label>
             預估工時
             <EstimateInput
-              hours={form.estimateHours ?? 0}
-              onCommit={(hours) => {
-                if (hours !== form.estimateHours) {
-                  set("estimateHours", hours);
-                  setEstimateManual(true);
-                }
-              }}
+              hours={form.estimateHours}
+              onCommit={(hours) => set("estimateHours", hours)}
             />
           </label>
           {autoEstimate === 0 && <p className="hint">此範圍沒有工作天</p>}

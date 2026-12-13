@@ -64,8 +64,9 @@ pub struct WorkInput {
     pub end_date: String,
     pub urgency: Urgency,
     pub status: Status,
-    /// `None` 表示依日期自動計算；`Some` 是使用者在最後一次改日期之後手動設定的值。
-    pub estimate_hours: Option<f64>,
+    /// 前端在日期改變時用 `compute_estimate` 重新計算，使用者之後可以手動修改；
+    /// 後端照送來的值寫入，不會自己重算。
+    pub estimate_hours: f64,
     pub progress: u8,
     pub note: Option<String>,
     pub items: Vec<WorkItemInput>,
@@ -80,12 +81,20 @@ pub struct WorkItemInput {
     pub children: Vec<WorkItemInput>,
 }
 
-/// 在表格上直接修改的單一欄位。
+/// 在表格上直接修改的欄位。改日期時，前端會先重新計算預估工時，跟日期一起送出。
 #[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(tag = "field", content = "value", rename_all = "camelCase")]
+#[serde(
+    tag = "field",
+    content = "value",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum WorkPatch {
-    StartDate(String),
-    EndDate(String),
+    Dates {
+        start_date: String,
+        end_date: String,
+        estimate_hours: f64,
+    },
     Urgency(Urgency),
     Status(Status),
     Estimate(f64),
@@ -132,7 +141,7 @@ impl WorkDetail {
             end_date: s.end_date,
             urgency: s.urgency,
             status: s.status,
-            estimate_hours: Some(s.estimate_hours),
+            estimate_hours: s.estimate_hours,
             progress: s.progress,
             note: s.note,
             items: self.items.into_iter().map(WorkItem::into_input).collect(),

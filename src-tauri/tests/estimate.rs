@@ -45,27 +45,19 @@ fn rejects_invalid_range() {
 }
 
 #[test]
-fn new_work_without_estimate_gets_computed_estimate() {
-    let f = open();
-    f.schedule
-        .create_work(work("A", "2026-01-05", "2026-01-09"))
-        .unwrap();
-    assert_eq!(f.schedule.list_works().unwrap()[0].estimate_hours, 40.0);
-}
-
-#[test]
-fn new_work_keeps_manual_estimate() {
+fn new_work_stores_the_submitted_estimate_as_is() {
+    // 預估工時由前端在日期改變時重新計算；後端只寫入送來的值，不會自己重算。
     let f = open();
     let mut w = work("A", "2026-01-05", "2026-01-09");
-    w.estimate_hours = Some(12.5);
+    w.estimate_hours = 12.5;
     f.schedule.create_work(w).unwrap();
     assert_eq!(f.schedule.list_works().unwrap()[0].estimate_hours, 12.5);
 }
 
 #[test]
-fn rejects_negative_manual_estimate() {
+fn rejects_negative_estimate() {
     let f = open();
     let mut w = work("A", "2026-01-05", "2026-01-09");
-    w.estimate_hours = Some(-1.0);
+    w.estimate_hours = -1.0;
     assert!(f.schedule.create_work(w).is_err());
 }

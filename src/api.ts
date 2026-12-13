@@ -28,8 +28,8 @@ export interface WorkInput {
   endDate: string;
   urgency: Urgency;
   status: Status;
-  /** null 表示依日期自動計算。 */
-  estimateHours: number | null;
+  /** 日期改變時由前端重新計算（computeEstimate），使用者可以再手動修改。 */
+  estimateHours: number;
   progress: number;
   note: string | null;
   items: WorkItemInput[];
@@ -59,8 +59,7 @@ export interface WorkDetail extends WorkSummary {
 }
 
 export type WorkPatch =
-  | { field: "startDate"; value: string }
-  | { field: "endDate"; value: string }
+  | { field: "dates"; value: { startDate: string; endDate: string; estimateHours: number } }
   | { field: "urgency"; value: Urgency }
   | { field: "status"; value: Status }
   | { field: "estimate"; value: number };

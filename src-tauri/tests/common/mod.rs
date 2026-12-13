@@ -14,6 +14,9 @@ pub fn open() -> Fixture {
     Fixture { dir, schedule }
 }
 
+/// 固定的預估工時；後端不會依日期重算，所以跟日期無關。
+pub const ESTIMATE: f64 = 40.0;
+
 pub fn work(name: &str, start: &str, end: &str) -> WorkInput {
     WorkInput {
         name: name.into(),
@@ -21,7 +24,7 @@ pub fn work(name: &str, start: &str, end: &str) -> WorkInput {
         end_date: end.into(),
         urgency: Urgency::Normal,
         status: Status::Todo,
-        estimate_hours: None,
+        estimate_hours: ESTIMATE,
         progress: 0,
         note: None,
         items: vec![],

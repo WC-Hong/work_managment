@@ -7,32 +7,31 @@ use work_managment_lib::schedule::{Error, Status, Urgency, WorkPatch};
 fn setup() -> (Fixture, i64) {
     let f = open();
     let mut w = work("A", "2026-01-05", "2026-01-09");
-    w.estimate_hours = Some(3.0);
+    w.estimate_hours = 3.0;
     w.progress = 40;
     let id = f.schedule.create_work(w).unwrap();
     (f, id)
 }
 
-#[test]
-fn changing_start_date_recomputes_estimate() {
-    let (f, id) = setup();
-    f.schedule
-        .patch_work(id, WorkPatch::StartDate("2026-01-08".into()))
-        .unwrap();
-    let w = f.schedule.get_work(id).unwrap();
-    assert_eq!(w.start_date, "2026-01-08");
-    assert_eq!(w.estimate_hours, 16.0);
+fn dates(start: &str, end: &str, estimate_hours: f64) -> WorkPatch {
+    WorkPatch::Dates {
+        start_date: start.into(),
+        end_date: end.into(),
+        estimate_hours,
+    }
 }
 
 #[test]
-fn changing_end_date_recomputes_estimate() {
+fn changing_dates_stores_dates_and_the_recomputed_estimate_together() {
     let (f, id) = setup();
     f.schedule
-        .patch_work(id, WorkPatch::EndDate("2026-01-12".into()))
+        .patch_work(id, dates("2026-01-08", "2026-01-12", 24.0))
         .unwrap();
     let w = f.schedule.get_work(id).unwrap();
-    assert_eq!(w.end_date, "2026-01-12");
-    assert_eq!(w.estimate_hours, 48.0);
+    assert_eq!(
+        (w.start_date.as_str(), w.end_date.as_str(), w.estimate_hours),
+        ("2026-01-08", "2026-01-12", 24.0)
+    );
 }
 
 #[test]
@@ -40,7 +39,7 @@ fn rejects_end_date_before_start_date_and_keeps_old_values() {
     let (f, id) = setup();
     let err = f
         .schedule
-        .patch_work(id, WorkPatch::EndDate("2026-01-04".into()))
+        .patch_work(id, dates("2026-01-05", "2026-01-04", 0.0))
         .unwrap_err();
     assert!(matches!(err, Error::Validation(_)));
     let w = f.schedule.get_work(id).unwrap();
