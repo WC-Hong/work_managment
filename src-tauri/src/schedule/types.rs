@@ -176,3 +176,16 @@ impl WorkItem {
         }
     }
 }
+
+/// 搜尋條件。文字欄位用空白切開成關鍵字，同一欄位內是 OR；不同條件之間是 AND。
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SearchQuery {
+    pub name: String,
+    pub content: String,
+    pub note: String,
+    pub urgency: Option<Urgency>,
+    pub status: Option<Status>,
+    pub start_date: Option<String>,
+    pub end_date: Option<String>,
+}

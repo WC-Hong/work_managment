@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, WorkSummary } from "./api";
+import { api, SearchQuery, WorkSummary } from "./api";
+import { EMPTY_QUERY, SearchDialog } from "./SearchDialog";
 import { applySort, nextSort, NO_SORT, SortColumn, sortArrow, SortState } from "./sort";
 import { WorkForm } from "./WorkForm";
 import { WorkRow } from "./WorkRow";
@@ -21,16 +22,19 @@ export function WorkList() {
   const [creating, setCreating] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [sort, setSort] = useState<SortState>(NO_SORT);
+  const [searching, setSearching] = useState(false);
+  // 套用中的搜尋條件；null 表示沒有篩選。資料變動時依同樣的條件重新整理。
+  const [filter, setFilter] = useState<SearchQuery | null>(null);
 
   const rows = useMemo(() => applySort(works, sort), [works, sort]);
 
   const refresh = useCallback(async () => {
     try {
-      setWorks(await api.listWorks());
+      setWorks(filter ? await api.searchWorks(filter) : await api.listWorks());
     } catch (err) {
       setError(String(err));
     }
-  }, []);
+  }, [filter]);
 
   useEffect(() => {
     refresh();
@@ -39,7 +43,14 @@ export function WorkList() {
   return (
     <div className="work-list">
       <div className="toolbar">
-        <button disabled>搜尋</button>
+        {filter && (
+          <>
+            <span className="filter-badge">已篩選（{works.length} 筆）</span>
+            <button onClick={() => setFilter(null)}>清除篩選</button>
+          </>
+        )}
+        <span className="spacer" />
+        <button onClick={() => setSearching(true)}>搜尋</button>
         <button onClick={() => setCreating(true)}>新增工作</button>
         <button disabled>新增假日</button>
         <button disabled>匯入資料</button>
@@ -76,6 +87,9 @@ export function WorkList() {
           ))}
         </tbody>
       </table>
+      {searching && (
+        <SearchDialog initial={filter ?? EMPTY_QUERY} onSearch={setFilter} onClose={() => setSearching(false)} />
+      )}
       {creating && <WorkForm onClose={() => setCreating(false)} onSaved={refresh} />}
       {editingId !== null && (
         <WorkForm workId={editingId} onClose={() => setEditingId(null)} onSaved={refresh} />

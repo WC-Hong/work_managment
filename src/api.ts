@@ -65,8 +65,19 @@ export type WorkPatch =
   | { field: "status"; value: Status }
   | { field: "estimate"; value: number };
 
+export interface SearchQuery {
+  name: string;
+  content: string;
+  note: string;
+  urgency: Urgency | null;
+  status: Status | null;
+  startDate: string | null;
+  endDate: string | null;
+}
+
 export const api = {
   listWorks: () => invoke<WorkSummary[]>("list_works"),
+  searchWorks: (query: SearchQuery) => invoke<WorkSummary[]>("search_works", { query }),
   computeEstimate: (start: string, end: string) => invoke<number>("compute_estimate", { start, end }),
   getWork: (workId: number) => invoke<WorkDetail>("get_work", { workId }),
   createWork: (input: WorkInput) => invoke<number>("create_work", { input }),

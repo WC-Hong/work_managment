@@ -6,6 +6,7 @@
 mod calendar;
 mod items;
 mod schema;
+mod search;
 mod types;
 
 use std::path::{Path, PathBuf};
@@ -163,6 +164,23 @@ impl Schedule {
             note: normalize_note(input.note),
             items: items::prune(input.items)?,
         })
+    }
+
+    /// 符合條件的工作，work_id 由大到小。`today` 用於只填起始日期時的範圍結束。
+    pub fn search(&self, query: &SearchQuery, today: NaiveDate) -> Result<Vec<WorkSummary>> {
+        let Some(filter) = search::build(query, today)? else {
+            return Ok(vec![]);
+        };
+        let where_clause = if filter.clauses.is_empty() {
+            String::new()
+        } else {
+            format!(" WHERE {}", filter.clauses.join(" AND "))
+        };
+        let mut stmt = self.conn.prepare(&format!(
+            "{SUMMARY_SELECT}{where_clause} ORDER BY work_id DESC"
+        ))?;
+        let rows = stmt.query_map(rusqlite::params_from_iter(filter.params), summary_from_row)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// 所有工作，work_id 由大到小。

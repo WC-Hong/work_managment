@@ -4,7 +4,7 @@ use std::sync::Mutex;
 
 use tauri::State;
 
-use crate::schedule::{Schedule, WorkDetail, WorkInput, WorkPatch, WorkSummary};
+use crate::schedule::{Schedule, SearchQuery, WorkDetail, WorkInput, WorkPatch, WorkSummary};
 
 pub struct AppState(pub Mutex<Schedule>);
 
@@ -21,6 +21,12 @@ fn with<T>(
 #[tauri::command]
 pub fn list_works(state: State<AppState>) -> CmdResult<Vec<WorkSummary>> {
     with(&state, |s| s.list_works())
+}
+
+#[tauri::command]
+pub fn search_works(state: State<AppState>, query: SearchQuery) -> CmdResult<Vec<WorkSummary>> {
+    let today = chrono::Local::now().date_naive();
+    with(&state, |s| s.search(&query, today))
 }
 
 #[tauri::command]
