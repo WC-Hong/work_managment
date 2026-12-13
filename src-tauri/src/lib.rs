@@ -1,4 +1,5 @@
 mod commands;
+pub mod holidays;
 pub mod schedule;
 
 use std::sync::Mutex;
@@ -30,6 +31,7 @@ pub fn run() {
             commands::patch_work,
             commands::delete_work,
             commands::add_day_off,
+            commands::sync_public_holidays,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -17,6 +17,8 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 pub use types::*;
 
+use crate::holidays::{HolidaySource, PublicHoliday};
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("{0}")]
@@ -25,6 +27,10 @@ pub enum Error {
     WorkNotFound(i64),
     #[error("找不到放假 {0}")]
     DayOffNotFound(i64),
+    #[error("國定假日不能修改或刪除")]
+    ReadOnlyDayOff(i64),
+    #[error("無法取得國定假日：{0}")]
+    HolidaySource(String),
     #[error("database error: {0}")]
     Db(#[from] rusqlite::Error),
 }
@@ -197,6 +203,19 @@ impl Schedule {
 
     pub fn delete_day_off(&self, dayoff_id: i64) -> Result<()> {
         day_off::delete(&self.conn, dayoff_id)
+    }
+
+    /// 從 `source` 下載 `year`（西元）的國定假日並取代該年的資料。失敗時完全不動該年的資料。
+    /// 不會重算既有工作的預估工時。回傳寫入的天數。
+    pub fn sync_public_holidays(&self, source: &impl HolidaySource, year: i32) -> Result<usize> {
+        let holidays = source.fetch(year).map_err(Error::HolidaySource)?;
+        self.replace_public_holidays(year, &holidays)
+    }
+
+    /// 在同一個 transaction 裡刪掉該年所有國定假日，再寫入 `holidays`。
+    /// 結果是空的或含有別年的日期時視為失敗，不動既有資料。
+    pub fn replace_public_holidays(&self, year: i32, holidays: &[PublicHoliday]) -> Result<usize> {
+        day_off::replace_public(&self.conn, year, holidays)
     }
 
     /// 所有放假（含國定假日），依起始日期排序。

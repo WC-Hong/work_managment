@@ -1,6 +1,9 @@
 //! 放假的存取。國定假日（read_only = 1）只能透過同步取代，不能修改或刪除。
 
+use chrono::Datelike;
 use rusqlite::{Connection, OptionalExtension, params};
+
+use crate::holidays::PublicHoliday;
 
 use super::{DayOff, DayOffInput, Error, Result, check_len, validate_range};
 
@@ -51,8 +54,35 @@ fn ensure_editable(conn: &Connection, id: i64) -> Result<()> {
         .optional()?;
     match read_only {
         None => Err(Error::DayOffNotFound(id)),
-        Some(_) => Ok(()),
+        Some(true) => Err(Error::ReadOnlyDayOff(id)),
+        Some(false) => Ok(()),
     }
+}
+
+pub fn replace_public(conn: &Connection, year: i32, holidays: &[PublicHoliday]) -> Result<usize> {
+    if holidays.is_empty() {
+        return Err(Error::HolidaySource(format!("{year} 年沒有任何國定假日")));
+    }
+    if let Some(h) = holidays.iter().find(|h| h.date.year() != year) {
+        return Err(Error::HolidaySource(format!(
+            "{year} 年的資料裡出現 {}",
+            h.date
+        )));
+    }
+    let tx = conn.unchecked_transaction()?;
+    tx.execute(
+        "DELETE FROM day_off WHERE read_only = 1 AND start_date LIKE ?1",
+        [format!("{year:04}-%")],
+    )?;
+    for h in holidays {
+        let date = h.date.to_string();
+        tx.execute(
+            "INSERT INTO day_off (start_date, end_date, reason, read_only) VALUES (?1, ?1, ?2, 1)",
+            params![date, h.name],
+        )?;
+    }
+    tx.commit()?;
+    Ok(holidays.len())
 }
 
 pub fn list(conn: &Connection) -> Result<Vec<DayOff>> {
