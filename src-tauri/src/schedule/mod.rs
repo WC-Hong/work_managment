@@ -13,7 +13,7 @@ mod types;
 use std::path::{Path, PathBuf};
 
 use chrono::NaiveDate;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, ToSql};
 
 pub use types::*;
 
@@ -65,51 +65,53 @@ impl Schedule {
 
     pub fn create_work(&self, input: WorkInput) -> Result<i64> {
         let input = self.prepare(input, (0, Status::Todo))?;
-        let tx = self.conn.unchecked_transaction()?;
-        tx.execute(
-            "INSERT INTO work (name, start_date, end_date, urgency, status, estimate_hours, progress, note)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-            params![
-                input.name,
-                input.start_date,
-                input.end_date,
-                input.urgency as i64,
-                input.status as i64,
-                input.estimate_hours,
-                input.progress,
-                input.note,
-            ],
-        )?;
-        let work_id = tx.last_insert_rowid();
-        items::replace(&tx, work_id, &input.items)?;
-        tx.commit()?;
-        Ok(work_id)
+        self.save(None, input)
     }
 
     /// 用表單送出的內容整個取代一筆工作。
     pub fn update_work(&self, work_id: i64, input: WorkInput) -> Result<()> {
         let current = self.get_work(work_id)?;
         let input = self.prepare(input, (current.progress, current.status))?;
+        self.save(Some(work_id), input).map(|_| ())
+    }
+
+    /// 在同一個 transaction 裡寫入工作和它的詳細工作內容樹；`work_id` 為 `None` 時新增。
+    fn save(&self, work_id: Option<i64>, input: Prepared) -> Result<i64> {
         let tx = self.conn.unchecked_transaction()?;
-        tx.execute(
-            "UPDATE work SET name = ?2, start_date = ?3, end_date = ?4, urgency = ?5, status = ?6,
-                 estimate_hours = ?7, progress = ?8, note = ?9
-             WHERE work_id = ?1",
-            params![
-                work_id,
-                input.name,
-                input.start_date,
-                input.end_date,
-                input.urgency as i64,
-                input.status as i64,
-                input.estimate_hours,
-                input.progress,
-                input.note,
-            ],
-        )?;
+        let columns: [&dyn ToSql; 8] = [
+            &input.name,
+            &input.start_date,
+            &input.end_date,
+            &input.urgency,
+            &input.status,
+            &input.estimate_hours,
+            &input.progress,
+            &input.note,
+        ];
+        let work_id = match work_id {
+            None => {
+                tx.execute(
+                    "INSERT INTO work (name, start_date, end_date, urgency, status, estimate_hours, progress, note)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    &columns[..],
+                )?;
+                tx.last_insert_rowid()
+            }
+            Some(id) => {
+                let mut params = columns.to_vec();
+                params.push(&id);
+                tx.execute(
+                    "UPDATE work SET name = ?1, start_date = ?2, end_date = ?3, urgency = ?4, status = ?5,
+                         estimate_hours = ?6, progress = ?7, note = ?8
+                     WHERE work_id = ?9",
+                    params.as_slice(),
+                )?;
+                id
+            }
+        };
         items::replace(&tx, work_id, &input.items)?;
         tx.commit()?;
-        Ok(())
+        Ok(work_id)
     }
 
     /// 局部更新一個欄位，套用跟表單存檔相同的規則：改日期時重算預估工時、改狀態時連動進度。
@@ -318,8 +320,8 @@ fn summary_from_row(row: &rusqlite::Row) -> rusqlite::Result<WorkSummary> {
         name: row.get(1)?,
         start_date: row.get(2)?,
         end_date: row.get(3)?,
-        urgency: Urgency::from_db(row.get(4)?),
-        status: Status::from_db(row.get(5)?),
+        urgency: row.get(4)?,
+        status: row.get(5)?,
         estimate_hours: row.get(6)?,
         progress: row.get(7)?,
         note: row.get(8)?,

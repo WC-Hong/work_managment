@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { confirm } from "@tauri-apps/plugin-dialog";
 import { api, STATUS_LABELS, Status, URGENCY_LABELS, Urgency, WorkInput } from "./api";
+import { EnumOptions } from "./EnumOptions";
 import { EstimateInput } from "./EstimateInput";
 import { Modal } from "./Modal";
 import { FormItem, fromSaved, toInput, WorkItemTree } from "./WorkItemTree";
@@ -163,21 +164,13 @@ export function WorkForm({ workId, onClose, onSaved }: Props) {
             <label>
               緊急程度
               <select value={form.urgency} onChange={(e) => set("urgency", Number(e.target.value) as Urgency)}>
-                {Object.entries(URGENCY_LABELS).map(([v, l]) => (
-                  <option key={v} value={v}>
-                    {l}
-                  </option>
-                ))}
+                <EnumOptions labels={URGENCY_LABELS} />
               </select>
             </label>
             <label>
               目前狀態
               <select value={form.status} onChange={(e) => setStatus(Number(e.target.value) as Status)}>
-                {Object.entries(STATUS_LABELS).map(([v, l]) => (
-                  <option key={v} value={v}>
-                    {l}
-                  </option>
-                ))}
+                <EnumOptions labels={STATUS_LABELS} />
               </select>
             </label>
           </div>

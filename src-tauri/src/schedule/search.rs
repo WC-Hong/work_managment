@@ -26,11 +26,11 @@ pub fn build(q: &SearchQuery, today: NaiveDate) -> Result<Option<Filter>> {
     );
     if let Some(u) = q.urgency {
         f.clauses.push("urgency = ?".into());
-        f.params.push(Value::Integer(u as i64));
+        f.params.push(Value::Integer(u8::from(u).into()));
     }
     if let Some(s) = q.status {
         f.clauses.push("status = ?".into());
-        f.params.push(Value::Integer(s as i64));
+        f.params.push(Value::Integer(u8::from(s).into()));
     }
 
     let start = non_empty(&q.start_date);

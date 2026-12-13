@@ -25,8 +25,10 @@ fn seed(f: &Fixture) {
         .unwrap();
 }
 
-/// 所有工作（含樹）與放假，用來比對兩個資料庫的內容。
-fn snapshot(s: &Schedule) -> (Vec<WorkDetail>, Vec<(String, String, String, bool)>) {
+/// 所有工作（含樹）與放假（起、訖、原因、唯讀），用來比對兩個資料庫的內容。
+type Snapshot = (Vec<WorkDetail>, Vec<(String, String, String, bool)>);
+
+fn snapshot(s: &Schedule) -> Snapshot {
     let works = s
         .list_works()
         .unwrap()

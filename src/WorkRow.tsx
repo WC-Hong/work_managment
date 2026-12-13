@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { confirm } from "@tauri-apps/plugin-dialog";
 import { api, STATUS_LABELS, Status, URGENCY_LABELS, Urgency, WorkPatch, WorkSummary } from "./api";
+import { EnumOptions } from "./EnumOptions";
 import { formatEstimate } from "./estimate";
 import { EstimateInput } from "./EstimateInput";
 
@@ -75,6 +76,29 @@ export function WorkRow({ work: w, onOpen, onChanged, onError }: Props) {
       </td>
     );
 
+  const selectCell = (
+    field: "urgency" | "status",
+    value: number,
+    labels: Record<number, string>,
+    onSelect: (value: number) => void,
+  ) =>
+    editing === field ? (
+      <td>
+        <select
+          autoFocus
+          defaultValue={value}
+          onChange={(e) => onSelect(Number(e.target.value))}
+          onBlur={() => setEditing(null)}
+        >
+          <EnumOptions labels={labels} />
+        </select>
+      </td>
+    ) : (
+      <td className="editable edit-select" title="點擊用下拉選單修改" onClick={() => setEditing(field)}>
+        {labels[value]}
+      </td>
+    );
+
   return (
     <tr>
       <td className="editable cell-name" title="開啟修改視窗" onClick={onOpen}>
@@ -82,46 +106,8 @@ export function WorkRow({ work: w, onOpen, onChanged, onError }: Props) {
       </td>
       {dateCell("startDate")}
       {dateCell("endDate")}
-      {editing === "urgency" ? (
-        <td>
-          <select
-            autoFocus
-            defaultValue={w.urgency}
-            onChange={(e) => patch({ field: "urgency", value: Number(e.target.value) as Urgency })}
-            onBlur={() => setEditing(null)}
-          >
-            {Object.entries(URGENCY_LABELS).map(([v, l]) => (
-              <option key={v} value={v}>
-                {l}
-              </option>
-            ))}
-          </select>
-        </td>
-      ) : (
-        <td className="editable edit-select" title="點擊用下拉選單修改" onClick={() => setEditing("urgency")}>
-          {URGENCY_LABELS[w.urgency]}
-        </td>
-      )}
-      {editing === "status" ? (
-        <td>
-          <select
-            autoFocus
-            defaultValue={w.status}
-            onChange={(e) => patch({ field: "status", value: Number(e.target.value) as Status })}
-            onBlur={() => setEditing(null)}
-          >
-            {Object.entries(STATUS_LABELS).map(([v, l]) => (
-              <option key={v} value={v}>
-                {l}
-              </option>
-            ))}
-          </select>
-        </td>
-      ) : (
-        <td className="editable edit-select" title="點擊用下拉選單修改" onClick={() => setEditing("status")}>
-          {STATUS_LABELS[w.status]}
-        </td>
-      )}
+      {selectCell("urgency", w.urgency, URGENCY_LABELS, (v) => patch({ field: "urgency", value: v as Urgency }))}
+      {selectCell("status", w.status, STATUS_LABELS, (v) => patch({ field: "status", value: v as Status }))}
       {editing === "estimate" ? (
         <td>
           <EstimateInput

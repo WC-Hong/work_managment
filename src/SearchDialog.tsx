@@ -1,5 +1,6 @@
 import { FormEvent, useState } from "react";
 import { SearchQuery, STATUS_LABELS, Status, URGENCY_LABELS, Urgency } from "./api";
+import { EnumOptions } from "./EnumOptions";
 import { Modal } from "./Modal";
 
 export const EMPTY_QUERY: SearchQuery = {
@@ -67,11 +68,7 @@ export function SearchDialog({ initial, onSearch, onClose }: Props) {
               onChange={(e) => set("urgency", e.target.value === "" ? null : (Number(e.target.value) as Urgency))}
             >
               <option value="">（不限）</option>
-              {Object.entries(URGENCY_LABELS).map(([v, l]) => (
-                <option key={v} value={v}>
-                  {l}
-                </option>
-              ))}
+              <EnumOptions labels={URGENCY_LABELS} />
             </select>
           </label>
           <label>
@@ -81,11 +78,7 @@ export function SearchDialog({ initial, onSearch, onClose }: Props) {
               onChange={(e) => set("status", e.target.value === "" ? null : (Number(e.target.value) as Status))}
             >
               <option value="">（不限）</option>
-              {Object.entries(STATUS_LABELS).map(([v, l]) => (
-                <option key={v} value={v}>
-                  {l}
-                </option>
-              ))}
+              <EnumOptions labels={STATUS_LABELS} />
             </select>
           </label>
         </div>

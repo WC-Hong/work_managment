@@ -1,71 +1,58 @@
+use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, ValueRef};
 use serde::{Deserialize, Serialize};
 
-/// 緊急程度。前端與資料庫都用整數 0–3 表示。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "u8", into = "u8")]
-pub enum Urgency {
-    Urgent = 0,
-    High = 1,
-    Normal = 2,
-    Low = 3,
-}
-
-impl Urgency {
-    pub(crate) fn from_db(v: i64) -> Self {
-        Self::try_from(v as u8).unwrap_or(Self::Normal)
-    }
-}
-
-impl TryFrom<u8> for Urgency {
-    type Error = String;
-    fn try_from(v: u8) -> Result<Self, String> {
-        match v {
-            0 => Ok(Self::Urgent),
-            1 => Ok(Self::High),
-            2 => Ok(Self::Normal),
-            3 => Ok(Self::Low),
-            _ => Err(format!("invalid urgency {v}")),
+/// 宣告一個以整數儲存的列舉：前端（serde）與資料庫（rusqlite）都用同一組數字。
+macro_rules! int_enum {
+    ($(#[$meta:meta])* $name:ident { $($variant:ident = $value:literal),+ $(,)? }) => {
+        $(#[$meta])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+        #[serde(try_from = "u8", into = "u8")]
+        pub enum $name {
+            $($variant = $value),+
         }
-    }
-}
 
-impl From<Urgency> for u8 {
-    fn from(v: Urgency) -> u8 {
-        v as u8
-    }
-}
-
-/// 目前狀態。前端與資料庫都用整數 0–2 表示。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "u8", into = "u8")]
-pub enum Status {
-    Todo = 0,
-    InProcess = 1,
-    Done = 2,
-}
-
-impl Status {
-    pub(crate) fn from_db(v: i64) -> Self {
-        Self::try_from(v as u8).unwrap_or(Self::Todo)
-    }
-}
-
-impl TryFrom<u8> for Status {
-    type Error = String;
-    fn try_from(v: u8) -> Result<Self, String> {
-        match v {
-            0 => Ok(Self::Todo),
-            1 => Ok(Self::InProcess),
-            2 => Ok(Self::Done),
-            _ => Err(format!("invalid status {v}")),
+        impl TryFrom<u8> for $name {
+            type Error = String;
+            fn try_from(v: u8) -> Result<Self, String> {
+                match v {
+                    $($value => Ok(Self::$variant),)+
+                    _ => Err(format!("invalid {} {v}", stringify!($name))),
+                }
+            }
         }
-    }
+
+        impl From<$name> for u8 {
+            fn from(v: $name) -> u8 {
+                v as u8
+            }
+        }
+
+        impl ToSql for $name {
+            fn to_sql(&self, a: Assign) -> rusqlite::Result<()> {
+                a.assign_int(*self as i64)
+            }
+        }
+
+        impl FromSql for $name {
+            fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+                let v = value.as_i64()?;
+                u8::try_from(v)
+                    .ok()
+                    .and_then(|v| Self::try_from(v).ok())
+                    .ok_or(FromSqlError::OutOfRange(v))
+            }
+        }
+    };
 }
 
-impl From<Status> for u8 {
-    fn from(v: Status) -> u8 {
-        v as u8
-    }
+int_enum! {
+    /// 緊急程度。前端與資料庫都用整數 0–3 表示。
+    Urgency { Urgent = 0, High = 1, Normal = 2, Low = 3 }
+}
+
+int_enum! {
+    /// 目前狀態。前端與資料庫都用整數 0–2 表示。
+    Status { Todo = 0, InProcess = 1, Done = 2 }
 }
 
 /// 表單送出的一筆工作。
