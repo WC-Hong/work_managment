@@ -6,7 +6,7 @@ use chrono::Datelike;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::holidays::{self, HolidaySource};
+use crate::public_holidays::{self, PublicHolidaySource};
 
 use crate::schedule::{
     DayOffInput, Schedule, SearchQuery, WorkDetail, WorkInput, WorkPatch, WorkSummary,
@@ -72,16 +72,16 @@ pub fn add_day_off(state: State<AppState>, input: DayOffInput) -> CmdResult<i64>
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct HolidaySyncFailed {
+struct PublicHolidaySyncFailed {
     year: i32,
     message: String,
 }
 
-/// 在背景同步今年和明年的國定假日，立即返回。失敗時發出 `holiday-sync-failed` 事件。
+/// 在背景同步今年和明年的國定假日，立即返回。失敗時發出 `public-holiday-sync-failed` 事件。
 #[tauri::command]
 pub fn sync_public_holidays(app: AppHandle) {
     std::thread::spawn(move || {
-        let source = holidays::default_source();
+        let source = public_holidays::default_source();
         let this_year = chrono::Local::now().year();
         for year in [this_year, this_year + 1] {
             // 下載時不鎖資料庫，避免拖慢 UI 的操作。
@@ -96,7 +96,10 @@ pub fn sync_public_holidays(app: AppHandle) {
                         .map_err(|e| e.to_string())
                 });
             if let Err(message) = result {
-                let _ = app.emit("holiday-sync-failed", HolidaySyncFailed { year, message });
+                let _ = app.emit(
+                    "public-holiday-sync-failed",
+                    PublicHolidaySyncFailed { year, message },
+                );
             }
         }
     });

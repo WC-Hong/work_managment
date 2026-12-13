@@ -4,7 +4,7 @@ use std::cell::Cell;
 
 use chrono::NaiveDate;
 use common::{Fixture, open, work};
-use work_managment_lib::holidays::{FallbackSource, HolidaySource, PublicHoliday};
+use work_managment_lib::public_holidays::{FallbackSource, PublicHoliday, PublicHolidaySource};
 use work_managment_lib::schedule::{DayOff, DayOffInput, Error};
 
 fn h(date: &str, name: &str) -> PublicHoliday {
@@ -35,7 +35,7 @@ impl Fake {
     }
 }
 
-impl HolidaySource for Fake {
+impl PublicHolidaySource for Fake {
     fn fetch(&self, _year: i32) -> Result<Vec<PublicHoliday>, String> {
         self.calls.set(self.calls.get() + 1);
         self.result.clone()
@@ -57,7 +57,7 @@ fn s(date: &str, name: &str) -> (String, String) {
 }
 
 #[test]
-fn sync_stores_each_holiday_as_read_only_day_off() {
+fn sync_stores_each_public_holiday_as_read_only_day_off() {
     let f = open();
     let source = Fake::ok(vec![h("2026-01-01", "開國紀念日"), h("2026-02-20", "補假")]);
 
@@ -88,7 +88,7 @@ fn sync_stores_each_holiday_as_read_only_day_off() {
 }
 
 #[test]
-fn sync_replaces_that_years_holidays_only() {
+fn sync_replaces_that_years_public_holidays_only() {
     let f = open();
     f.schedule
         .sync_public_holidays(&Fake::ok(vec![h("2026-01-01", "舊")]), 2026)
@@ -108,7 +108,7 @@ fn sync_replaces_that_years_holidays_only() {
 }
 
 #[test]
-fn failed_sync_keeps_existing_holidays() {
+fn failed_sync_keeps_existing_public_holidays() {
     let f = open();
     f.schedule
         .sync_public_holidays(&Fake::ok(vec![h("2026-01-01", "開國紀念日")]), 2026)
@@ -119,7 +119,7 @@ fn failed_sync_keeps_existing_holidays() {
         .sync_public_holidays(&Fake::failing(), 2026)
         .unwrap_err();
 
-    assert!(matches!(err, Error::HolidaySource(_)));
+    assert!(matches!(err, Error::PublicHolidaySource(_)));
     assert_eq!(public(&f), vec![s("2026-01-01", "開國紀念日")]);
 }
 

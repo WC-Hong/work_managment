@@ -1,12 +1,12 @@
 use chrono::NaiveDate;
-use work_managment_lib::holidays::{
+use work_managment_lib::public_holidays::{
     PublicHoliday, parse_calendar_csv, parse_jsdelivr_json, select_calendar_csv_url,
 };
 
-const METADATA: &[u8] = include_bytes!("fixtures/holidays/datagov_metadata.json");
-const CSV_115_UTF8_BOM: &[u8] = include_bytes!("fixtures/holidays/115_utf8_bom.csv");
-const CSV_114_BIG5: &[u8] = include_bytes!("fixtures/holidays/114_big5.csv");
-const JSDELIVR_2026: &[u8] = include_bytes!("fixtures/holidays/jsdelivr_2026.json");
+const METADATA: &[u8] = include_bytes!("fixtures/public_holidays/datagov_metadata.json");
+const CSV_115_UTF8_BOM: &[u8] = include_bytes!("fixtures/public_holidays/115_utf8_bom.csv");
+const CSV_114_BIG5: &[u8] = include_bytes!("fixtures/public_holidays/114_big5.csv");
+const JSDELIVR_2026: &[u8] = include_bytes!("fixtures/public_holidays/jsdelivr_2026.json");
 
 fn h(date: &str, name: &str) -> PublicHoliday {
     PublicHoliday {

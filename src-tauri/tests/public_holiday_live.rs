@@ -1,6 +1,6 @@
-//! 實際連網的檢查，預設不執行：`cargo test --test holiday_live -- --ignored`
+//! 實際連網的檢查，預設不執行：`cargo test --test public_holiday_live -- --ignored`
 
-use work_managment_lib::holidays::{DataGovSource, HolidaySource, JsDelivrSource};
+use work_managment_lib::public_holidays::{DataGovSource, JsDelivrSource, PublicHolidaySource};
 
 #[test]
 #[ignore]

@@ -1,5 +1,5 @@
 mod commands;
-pub mod holidays;
+pub mod public_holidays;
 pub mod schedule;
 
 use std::sync::Mutex;

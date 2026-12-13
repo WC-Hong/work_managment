@@ -17,7 +17,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 pub use types::*;
 
-use crate::holidays::{HolidaySource, PublicHoliday};
+use crate::public_holidays::{PublicHoliday, PublicHolidaySource};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -30,7 +30,7 @@ pub enum Error {
     #[error("國定假日不能修改或刪除")]
     ReadOnlyDayOff(i64),
     #[error("無法取得國定假日：{0}")]
-    HolidaySource(String),
+    PublicHolidaySource(String),
     #[error("無法匯入：{0}")]
     InvalidImport(String),
     #[error("檔案錯誤：{0}")]
@@ -211,8 +211,12 @@ impl Schedule {
 
     /// 從 `source` 下載 `year`（西元）的國定假日並取代該年的資料。失敗時完全不動該年的資料。
     /// 不會重算既有工作的預估工時。回傳寫入的天數。
-    pub fn sync_public_holidays(&self, source: &impl HolidaySource, year: i32) -> Result<usize> {
-        let holidays = source.fetch(year).map_err(Error::HolidaySource)?;
+    pub fn sync_public_holidays(
+        &self,
+        source: &impl PublicHolidaySource,
+        year: i32,
+    ) -> Result<usize> {
+        let holidays = source.fetch(year).map_err(Error::PublicHolidaySource)?;
         self.replace_public_holidays(year, &holidays)
     }
 

@@ -11,11 +11,11 @@ interface SyncFailed {
 let started = false;
 
 /** 啟動國定假日的背景同步；失敗時在角落顯示不打斷操作的提示。 */
-export function HolidaySyncNotice() {
+export function PublicHolidaySyncNotice() {
   const [failures, setFailures] = useState<SyncFailed[]>([]);
 
   useEffect(() => {
-    const unlisten = listen<SyncFailed>("holiday-sync-failed", (e) => setFailures((f) => [...f, e.payload]));
+    const unlisten = listen<SyncFailed>("public-holiday-sync-failed", (e) => setFailures((f) => [...f, e.payload]));
     unlisten.then(() => {
       if (started) return;
       started = true;

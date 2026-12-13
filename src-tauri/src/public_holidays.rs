@@ -15,18 +15,18 @@ pub struct PublicHoliday {
     pub name: String,
 }
 
-pub trait HolidaySource {
+pub trait PublicHolidaySource {
     /// `year` 是西元年。
     fn fetch(&self, year: i32) -> Result<Vec<PublicHoliday>, String>;
 }
 
-impl<T: HolidaySource + ?Sized> HolidaySource for &T {
+impl<T: PublicHolidaySource + ?Sized> PublicHolidaySource for &T {
     fn fetch(&self, year: i32) -> Result<Vec<PublicHoliday>, String> {
         (**self).fetch(year)
     }
 }
 
-impl<T: HolidaySource + ?Sized> HolidaySource for Box<T> {
+impl<T: PublicHolidaySource + ?Sized> PublicHolidaySource for Box<T> {
     fn fetch(&self, year: i32) -> Result<Vec<PublicHoliday>, String> {
         (**self).fetch(year)
     }
@@ -37,13 +37,13 @@ pub struct FallbackSource<S> {
     sources: Vec<S>,
 }
 
-impl<S: HolidaySource> FallbackSource<S> {
+impl<S: PublicHolidaySource> FallbackSource<S> {
     pub fn new(sources: Vec<S>) -> Self {
         Self { sources }
     }
 }
 
-impl<S: HolidaySource> HolidaySource for FallbackSource<S> {
+impl<S: PublicHolidaySource> PublicHolidaySource for FallbackSource<S> {
     fn fetch(&self, year: i32) -> Result<Vec<PublicHoliday>, String> {
         let mut errors = vec![];
         for source in &self.sources {
@@ -205,7 +205,7 @@ fn get(client: &reqwest::blocking::Client, url: &str) -> Result<Vec<u8>, String>
 /// 主要來源：政府資料開放平臺資料集 14718。
 pub struct DataGovSource;
 
-impl HolidaySource for DataGovSource {
+impl PublicHolidaySource for DataGovSource {
     fn fetch(&self, year: i32) -> Result<Vec<PublicHoliday>, String> {
         let client = client();
         let metadata = get(&client, "https://data.gov.tw/api/v2/rest/dataset/14718")?;
@@ -217,7 +217,7 @@ impl HolidaySource for DataGovSource {
 /// 備援來源：ruyut/TaiwanCalendar（只在執行時下載，不重新散布）。
 pub struct JsDelivrSource;
 
-impl HolidaySource for JsDelivrSource {
+impl PublicHolidaySource for JsDelivrSource {
     fn fetch(&self, year: i32) -> Result<Vec<PublicHoliday>, String> {
         let url = format!("https://cdn.jsdelivr.net/gh/ruyut/TaiwanCalendar/data/{year}.json");
         parse_jsdelivr_json(&get(&client(), &url)?)
@@ -225,6 +225,6 @@ impl HolidaySource for JsDelivrSource {
 }
 
 /// 正式環境用的來源：主要來源失敗時改用備援。
-pub fn default_source() -> FallbackSource<Box<dyn HolidaySource + Send + Sync>> {
+pub fn default_source() -> FallbackSource<Box<dyn PublicHolidaySource + Send + Sync>> {
     FallbackSource::new(vec![Box::new(DataGovSource), Box::new(JsDelivrSource)])
 }

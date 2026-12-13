@@ -3,7 +3,7 @@
 use chrono::Datelike;
 use rusqlite::{Connection, OptionalExtension, params};
 
-use crate::holidays::PublicHoliday;
+use crate::public_holidays::PublicHoliday;
 
 use super::{DayOff, DayOffInput, Error, Result, check_len, validate_range};
 
@@ -61,10 +61,12 @@ fn ensure_editable(conn: &Connection, id: i64) -> Result<()> {
 
 pub fn replace_public(conn: &Connection, year: i32, holidays: &[PublicHoliday]) -> Result<usize> {
     if holidays.is_empty() {
-        return Err(Error::HolidaySource(format!("{year} 年沒有任何國定假日")));
+        return Err(Error::PublicHolidaySource(format!(
+            "{year} 年沒有任何國定假日"
+        )));
     }
     if let Some(h) = holidays.iter().find(|h| h.date.year() != year) {
-        return Err(Error::HolidaySource(format!(
+        return Err(Error::PublicHolidaySource(format!(
             "{year} 年的資料裡出現 {}",
             h.date
         )));
