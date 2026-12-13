@@ -3,13 +3,14 @@
 //! SQLite schema、工作天計算、進度與狀態的連動規則都封裝在這裡，
 //! 對外只提供 [`Schedule`] 的方法。
 
+mod calendar;
 mod schema;
 mod types;
 
 use std::path::{Path, PathBuf};
 
 use chrono::NaiveDate;
-use rusqlite::{params, Connection};
+use rusqlite::{Connection, params};
 
 pub use types::*;
 
@@ -39,8 +40,18 @@ impl Schedule {
         Ok(Self { conn, path })
     }
 
+    /// 依 [start, end] 內的工作天數算出預設的預估工時（小時）。
+    pub fn compute_estimate(&self, start: &str, end: &str) -> Result<f64> {
+        let (s, e) = validate_range(start, end)?;
+        Ok(calendar::estimate_hours(&self.conn, s, e)?)
+    }
+
     pub fn create_work(&self, input: WorkInput) -> Result<i64> {
         validate_work(&input)?;
+        let estimate = match input.estimate_hours {
+            Some(h) => h,
+            None => self.compute_estimate(&input.start_date, &input.end_date)?,
+        };
         self.conn.execute(
             "INSERT INTO work (name, start_date, end_date, urgency, status, estimate_hours, progress, note)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
@@ -50,7 +61,7 @@ impl Schedule {
                 input.end_date,
                 input.urgency as i64,
                 input.status as i64,
-                input.estimate_hours.unwrap_or(0.0),
+                estimate,
                 input.progress,
                 normalize_note(input.note),
             ],
@@ -60,14 +71,15 @@ impl Schedule {
 
     /// 所有工作，work_id 由大到小。
     pub fn list_works(&self) -> Result<Vec<WorkSummary>> {
-        let mut stmt = self.conn.prepare(&format!("{SUMMARY_SELECT} ORDER BY work_id DESC"))?;
+        let mut stmt = self
+            .conn
+            .prepare(&format!("{SUMMARY_SELECT} ORDER BY work_id DESC"))?;
         let rows = stmt.query_map([], summary_from_row)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 }
 
-const SUMMARY_SELECT: &str =
-    "SELECT work_id, name, start_date, end_date, urgency, status, estimate_hours, progress, note FROM work";
+const SUMMARY_SELECT: &str = "SELECT work_id, name, start_date, end_date, urgency, status, estimate_hours, progress, note FROM work";
 
 fn summary_from_row(row: &rusqlite::Row) -> rusqlite::Result<WorkSummary> {
     Ok(WorkSummary {
@@ -93,6 +105,16 @@ fn validate_work(input: &WorkInput) -> Result<()> {
         check_len("備註", note, NOTE_MAX)?;
     }
     validate_range(&input.start_date, &input.end_date)?;
+    if let Some(h) = input.estimate_hours {
+        validate_estimate(h)?;
+    }
+    Ok(())
+}
+
+fn validate_estimate(hours: f64) -> Result<()> {
+    if !hours.is_finite() || hours < 0.0 {
+        return Err(Error::Validation("預估工時必須是不小於 0 的數字".into()));
+    }
     Ok(())
 }
 

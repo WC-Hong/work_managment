@@ -49,5 +49,6 @@ export interface WorkSummary {
 
 export const api = {
   listWorks: () => invoke<WorkSummary[]>("list_works"),
+  computeEstimate: (start: string, end: string) => invoke<number>("compute_estimate", { start, end }),
   createWork: (input: WorkInput) => invoke<number>("create_work", { input }),
 };

@@ -19,7 +19,11 @@ pub fn run() {
             app.manage(AppState(Mutex::new(schedule)));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![commands::list_works, commands::create_work])
+        .invoke_handler(tauri::generate_handler![
+            commands::list_works,
+            commands::compute_estimate,
+            commands::create_work,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

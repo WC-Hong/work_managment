@@ -41,10 +41,33 @@ CREATE TABLE day_off (
 pub const REQUIRED_COLUMNS: &[(&str, &[&str])] = &[
     (
         "work",
-        &["work_id", "name", "start_date", "end_date", "urgency", "status", "estimate_hours", "progress", "note"],
+        &[
+            "work_id",
+            "name",
+            "start_date",
+            "end_date",
+            "urgency",
+            "status",
+            "estimate_hours",
+            "progress",
+            "note",
+        ],
     ),
-    ("work_item", &["item_id", "work_id", "parent_item_id", "content", "done", "sort_order"]),
-    ("day_off", &["dayoff_id", "start_date", "end_date", "reason", "read_only"]),
+    (
+        "work_item",
+        &[
+            "item_id",
+            "work_id",
+            "parent_item_id",
+            "content",
+            "done",
+            "sort_order",
+        ],
+    ),
+    (
+        "day_off",
+        &["dayoff_id", "start_date", "end_date", "reason", "read_only"],
+    ),
 ];
 
 pub fn open(path: &Path) -> rusqlite::Result<Connection> {

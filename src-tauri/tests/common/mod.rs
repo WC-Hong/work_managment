@@ -29,5 +29,9 @@ pub fn work(name: &str, start: &str, end: &str) -> WorkInput {
 }
 
 pub fn item(content: &str, children: Vec<WorkItemInput>) -> WorkItemInput {
-    WorkItemInput { content: content.into(), done: false, children }
+    WorkItemInput {
+        content: content.into(),
+        done: false,
+        children,
+    }
 }

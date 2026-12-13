@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, STATUS_LABELS, URGENCY_LABELS, WorkSummary } from "./api";
+import { formatEstimate } from "./estimate";
 import { WorkForm } from "./WorkForm";
 
 export function WorkList() {
@@ -51,7 +52,7 @@ export function WorkList() {
               <td>{w.endDate}</td>
               <td>{URGENCY_LABELS[w.urgency]}</td>
               <td>{STATUS_LABELS[w.status]}</td>
-              <td>{w.estimateHours}</td>
+              <td>{formatEstimate(w.estimateHours)}</td>
               <td>{w.progress}%</td>
               <td className="note" title={w.note ?? ""}>
                 {w.note}

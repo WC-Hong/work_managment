@@ -1,5 +1,6 @@
 import { FormEvent, useState } from "react";
 import { api, STATUS_LABELS, Status, URGENCY_LABELS, Urgency, WorkInput } from "./api";
+import { EstimateInput } from "./EstimateInput";
 import { Modal } from "./Modal";
 
 const EMPTY: WorkInput = {
@@ -22,9 +23,30 @@ interface Props {
 export function WorkForm({ onClose, onSaved }: Props) {
   const [form, setForm] = useState<WorkInput>(EMPTY);
   const [error, setError] = useState<string | null>(null);
+  // 使用者在最後一次改日期之後是否手動改過預估工時。沒改過時送 null，由後端計算。
+  const [estimateManual, setEstimateManual] = useState(false);
+  const [autoEstimate, setAutoEstimate] = useState<number | null>(null);
 
   const set = <K extends keyof WorkInput>(key: K, value: WorkInput[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
+
+  async function setDate(key: "startDate" | "endDate", value: string) {
+    const next = { ...form, [key]: value };
+    setForm(next);
+    setEstimateManual(false);
+    setAutoEstimate(null);
+    if (next.startDate && next.endDate && next.endDate >= next.startDate) {
+      try {
+        const hours = await api.computeEstimate(next.startDate, next.endDate);
+        setAutoEstimate(hours);
+        setForm((f) =>
+          f.startDate === next.startDate && f.endDate === next.endDate ? { ...f, estimateHours: hours } : f,
+        );
+      } catch (err) {
+        setError(String(err));
+      }
+    }
+  }
 
   const rangeInvalid = form.startDate !== "" && form.endDate !== "" && form.endDate < form.startDate;
 
@@ -32,7 +54,7 @@ export function WorkForm({ onClose, onSaved }: Props) {
     e.preventDefault();
     if (rangeInvalid) return;
     try {
-      await api.createWork(form);
+      await api.createWork({ ...form, estimateHours: estimateManual ? form.estimateHours : null });
       onSaved();
       onClose();
     } catch (err) {
@@ -50,11 +72,11 @@ export function WorkForm({ onClose, onSaved }: Props) {
         <div className="row">
           <label>
             起始日期 *
-            <input type="date" required value={form.startDate} onChange={(e) => set("startDate", e.target.value)} />
+            <input type="date" required value={form.startDate} onChange={(e) => setDate("startDate", e.target.value)} />
           </label>
           <label>
             結束日期 *
-            <input type="date" required value={form.endDate} onChange={(e) => set("endDate", e.target.value)} />
+            <input type="date" required value={form.endDate} onChange={(e) => setDate("endDate", e.target.value)} />
           </label>
         </div>
         {rangeInvalid && <p className="field-error">結束日期不能早於起始日期</p>}
@@ -80,6 +102,19 @@ export function WorkForm({ onClose, onSaved }: Props) {
             </select>
           </label>
         </div>
+        <label>
+          預估工時
+          <EstimateInput
+            hours={form.estimateHours ?? 0}
+            onCommit={(hours) => {
+              if (hours !== form.estimateHours) {
+                set("estimateHours", hours);
+                setEstimateManual(true);
+              }
+            }}
+          />
+        </label>
+        {autoEstimate === 0 && <p className="hint">此範圍沒有工作天</p>}
         <label>
           備註
           <textarea maxLength={255} value={form.note ?? ""} onChange={(e) => set("note", e.target.value || null)} />
