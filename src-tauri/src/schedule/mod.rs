@@ -31,6 +31,10 @@ pub enum Error {
     ReadOnlyDayOff(i64),
     #[error("無法取得國定假日：{0}")]
     HolidaySource(String),
+    #[error("無法匯入：{0}")]
+    InvalidImport(String),
+    #[error("檔案錯誤：{0}")]
+    Io(#[from] std::io::Error),
     #[error("database error: {0}")]
     Db(#[from] rusqlite::Error),
 }
@@ -221,6 +225,45 @@ impl Schedule {
     /// 所有放假（含國定假日），依起始日期排序。
     pub fn list_day_offs(&self) -> Result<Vec<DayOff>> {
         day_off::list(&self.conn)
+    }
+
+    /// 把整個資料庫複製到 `dest`（已存在時覆寫）。
+    pub fn export(&self, dest: impl AsRef<Path>) -> Result<()> {
+        let dest = dest.as_ref();
+        // 先寫到暫存檔再改名，避免覆寫到一半留下壞掉的檔案。
+        let tmp = dest.with_extension("exporting");
+        let _ = std::fs::remove_file(&tmp);
+        self.conn.backup(
+            rusqlite::MAIN_DB,
+            &tmp,
+            None::<fn(rusqlite::backup::Progress)>,
+        )?;
+        std::fs::rename(&tmp, dest)?;
+        Ok(())
+    }
+
+    /// 確認 `src` 可以匯入（SQLite 檔、版本相符、必要的表和欄位都在），不會改動任何資料。
+    pub fn check_import(src: impl AsRef<Path>) -> Result<()> {
+        schema::validate_import(src.as_ref()).map_err(Error::InvalidImport)
+    }
+
+    /// 用 `src` 整個取代目前的資料。先驗證來源，通過後把目前的資料庫備份成帶時間戳記的
+    /// `.bak`，再換成新資料。驗證失敗時現有資料完全不動。回傳備份檔的路徑。
+    pub fn import(&mut self, src: impl AsRef<Path>) -> Result<PathBuf> {
+        let src = src.as_ref();
+        Self::check_import(src)?;
+
+        let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S-%3f");
+        let stem = self.path.file_stem().unwrap_or_default().to_string_lossy();
+        let backup = self.path.with_file_name(format!("{stem}.{stamp}.bak"));
+        self.export(&backup)?;
+
+        self.conn.restore(
+            rusqlite::MAIN_DB,
+            src,
+            None::<fn(rusqlite::backup::Progress)>,
+        )?;
+        Ok(backup)
     }
 
     /// 所有工作，work_id 由大到小。

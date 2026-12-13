@@ -91,5 +91,8 @@ export const api = {
   patchWork: (workId: number, patch: WorkPatch) => invoke<void>("patch_work", { workId, patch }),
   addDayOff: (input: DayOffInput) => invoke<number>("add_day_off", { input }),
   syncPublicHolidays: () => invoke<void>("sync_public_holidays"),
+  exportDb: (path: string) => invoke<void>("export_db", { path }),
+  checkImport: (path: string) => invoke<void>("check_import", { path }),
+  importDb: (path: string) => invoke<string>("import_db", { path }),
   deleteWork: (workId: number) => invoke<void>("delete_work", { workId }),
 };

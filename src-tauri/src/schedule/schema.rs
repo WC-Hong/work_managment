@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OpenFlags};
 
 /// 目前的 schema 版本，存在 `PRAGMA user_version`，匯入時用來驗證。
 pub const VERSION: i64 = 1;
@@ -81,4 +81,34 @@ pub fn open(path: &Path) -> rusqlite::Result<Connection> {
         tx.commit()?;
     }
     Ok(conn)
+}
+
+/// 確認 `path` 是這個 app 的資料庫：SQLite 檔、user_version 相符、必要的表和欄位都在。
+pub fn validate_import(path: &Path) -> Result<(), String> {
+    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(|e| format!("無法開啟檔案：{e}"))?;
+    let version: i64 = conn
+        .pragma_query_value(None, "user_version", |r| r.get(0))
+        .map_err(|_| "不是 SQLite 資料庫檔案".to_string())?;
+    if version != VERSION {
+        return Err(format!(
+            "資料庫版本不符（檔案是 {version}，需要 {VERSION}）"
+        ));
+    }
+    for (table, columns) in REQUIRED_COLUMNS {
+        let mut stmt = conn
+            .prepare("SELECT name FROM pragma_table_info(?1)")
+            .map_err(|e| e.to_string())?;
+        let present: Vec<String> = stmt
+            .query_map([table], |r| r.get(0))
+            .and_then(|rows| rows.collect())
+            .map_err(|e| e.to_string())?;
+        if present.is_empty() {
+            return Err(format!("缺少資料表 {table}"));
+        }
+        if let Some(missing) = columns.iter().find(|c| !present.iter().any(|p| p == *c)) {
+            return Err(format!("資料表 {table} 缺少欄位 {missing}"));
+        }
+    }
+    Ok(())
 }

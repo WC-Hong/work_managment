@@ -101,3 +101,19 @@ pub fn sync_public_holidays(app: AppHandle) {
         }
     });
 }
+
+#[tauri::command]
+pub fn export_db(state: State<AppState>, path: String) -> CmdResult<()> {
+    with(&state, |s| s.export(&path))
+}
+
+#[tauri::command]
+pub fn check_import(path: String) -> CmdResult<()> {
+    Schedule::check_import(&path).map_err(|e| e.to_string())
+}
+
+/// 回傳匯入前自動產生的備份檔路徑。
+#[tauri::command]
+pub fn import_db(state: State<AppState>, path: String) -> CmdResult<String> {
+    with(&state, |s| s.import(&path)).map(|backup| backup.display().to_string())
+}

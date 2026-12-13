@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { confirm, message, open, save } from "@tauri-apps/plugin-dialog";
 import { api, SearchQuery, WorkSummary } from "./api";
 import { DayOffForm } from "./DayOffForm";
 import { EMPTY_QUERY, SearchDialog } from "./SearchDialog";
@@ -42,6 +43,51 @@ export function WorkList() {
     refresh();
   }, [refresh]);
 
+  async function exportDb() {
+    const path = await save({
+      title: "匯出資料",
+      defaultPath: `work_managment-${new Date().toISOString().slice(0, 10)}.db`,
+      filters: [{ name: "SQLite 資料庫", extensions: ["db"] }],
+    });
+    if (!path) return;
+    try {
+      await api.exportDb(path);
+      await message(`已匯出到
+${path}`, { title: "匯出資料", kind: "info" });
+    } catch (err) {
+      await message(String(err), { title: "匯出失敗", kind: "error" });
+    }
+  }
+
+  async function importDb() {
+    const path = await open({
+      title: "匯入資料",
+      multiple: false,
+      directory: false,
+      filters: [{ name: "SQLite 資料庫", extensions: ["db", "sqlite", "bak"] }],
+    });
+    if (!path) return;
+    try {
+      await api.checkImport(path);
+    } catch (err) {
+      await message(String(err), { title: "無法匯入", kind: "error" });
+      return;
+    }
+    const ok = await confirm("匯入會整個取代目前的資料。目前的資料會先自動備份。確定要匯入嗎？", {
+      title: "匯入資料",
+      kind: "warning",
+    });
+    if (!ok) return;
+    try {
+      const backup = await api.importDb(path);
+      await message(`匯入完成。原本的資料已備份到
+${backup}`, { title: "匯入資料", kind: "info" });
+    } catch (err) {
+      await message(String(err), { title: "匯入失敗", kind: "error" });
+    }
+    refresh();
+  }
+
   return (
     <div className="work-list">
       <div className="toolbar">
@@ -55,8 +101,8 @@ export function WorkList() {
         <button onClick={() => setSearching(true)}>搜尋</button>
         <button onClick={() => setCreating(true)}>新增工作</button>
         <button onClick={() => setAddingDayOff(true)}>新增假日</button>
-        <button disabled>匯入資料</button>
-        <button disabled>匯出資料</button>
+        <button onClick={importDb}>匯入資料</button>
+        <button onClick={exportDb}>匯出資料</button>
       </div>
       {error && (
         <p className="field-error">
