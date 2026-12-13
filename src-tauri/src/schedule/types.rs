@@ -189,3 +189,23 @@ pub struct SearchQuery {
     pub start_date: Option<String>,
     pub end_date: Option<String>,
 }
+
+/// 使用者新增或修改放假時送出的內容。
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DayOffInput {
+    pub start_date: String,
+    pub end_date: String,
+    pub reason: String,
+}
+
+/// 一筆放假，起訖日期都算在內。`read_only` 為 true 時是國定假日。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DayOff {
+    pub dayoff_id: i64,
+    pub start_date: String,
+    pub end_date: String,
+    pub reason: String,
+    pub read_only: bool,
+}

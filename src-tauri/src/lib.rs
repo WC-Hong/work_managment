@@ -29,6 +29,7 @@ pub fn run() {
             commands::update_work,
             commands::patch_work,
             commands::delete_work,
+            commands::add_day_off,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

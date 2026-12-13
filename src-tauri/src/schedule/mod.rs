@@ -4,6 +4,7 @@
 //! 對外只提供 [`Schedule`] 的方法。
 
 mod calendar;
+mod day_off;
 mod items;
 mod schema;
 mod search;
@@ -22,6 +23,8 @@ pub enum Error {
     Validation(String),
     #[error("找不到工作 {0}")]
     WorkNotFound(i64),
+    #[error("找不到放假 {0}")]
+    DayOffNotFound(i64),
     #[error("database error: {0}")]
     Db(#[from] rusqlite::Error),
 }
@@ -181,6 +184,24 @@ impl Schedule {
         ))?;
         let rows = stmt.query_map(rusqlite::params_from_iter(filter.params), summary_from_row)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// 新增使用者自己的放假。不會重算既有工作的預估工時。
+    pub fn add_day_off(&self, input: DayOffInput) -> Result<i64> {
+        day_off::add(&self.conn, &input)
+    }
+
+    pub fn update_day_off(&self, dayoff_id: i64, input: DayOffInput) -> Result<()> {
+        day_off::update(&self.conn, dayoff_id, &input)
+    }
+
+    pub fn delete_day_off(&self, dayoff_id: i64) -> Result<()> {
+        day_off::delete(&self.conn, dayoff_id)
+    }
+
+    /// 所有放假（含國定假日），依起始日期排序。
+    pub fn list_day_offs(&self) -> Result<Vec<DayOff>> {
+        day_off::list(&self.conn)
     }
 
     /// 所有工作，work_id 由大到小。

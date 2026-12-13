@@ -75,6 +75,12 @@ export interface SearchQuery {
   endDate: string | null;
 }
 
+export interface DayOffInput {
+  startDate: string;
+  endDate: string;
+  reason: string;
+}
+
 export const api = {
   listWorks: () => invoke<WorkSummary[]>("list_works"),
   searchWorks: (query: SearchQuery) => invoke<WorkSummary[]>("search_works", { query }),
@@ -83,5 +89,6 @@ export const api = {
   createWork: (input: WorkInput) => invoke<number>("create_work", { input }),
   updateWork: (workId: number, input: WorkInput) => invoke<void>("update_work", { workId, input }),
   patchWork: (workId: number, patch: WorkPatch) => invoke<void>("patch_work", { workId, patch }),
+  addDayOff: (input: DayOffInput) => invoke<number>("add_day_off", { input }),
   deleteWork: (workId: number) => invoke<void>("delete_work", { workId }),
 };
