@@ -1,0 +1,109 @@
+use serde::{Deserialize, Serialize};
+
+/// 緊急程度。前端與資料庫都用整數 0–3 表示。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "u8", into = "u8")]
+pub enum Urgency {
+    Urgent = 0,
+    High = 1,
+    Normal = 2,
+    Low = 3,
+}
+
+impl Urgency {
+    pub(crate) fn from_db(v: i64) -> Self {
+        Self::try_from(v as u8).unwrap_or(Self::Normal)
+    }
+}
+
+impl TryFrom<u8> for Urgency {
+    type Error = String;
+    fn try_from(v: u8) -> Result<Self, String> {
+        match v {
+            0 => Ok(Self::Urgent),
+            1 => Ok(Self::High),
+            2 => Ok(Self::Normal),
+            3 => Ok(Self::Low),
+            _ => Err(format!("invalid urgency {v}")),
+        }
+    }
+}
+
+impl From<Urgency> for u8 {
+    fn from(v: Urgency) -> u8 {
+        v as u8
+    }
+}
+
+/// 目前狀態。前端與資料庫都用整數 0–2 表示。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "u8", into = "u8")]
+pub enum Status {
+    Todo = 0,
+    InProcess = 1,
+    Done = 2,
+}
+
+impl Status {
+    pub(crate) fn from_db(v: i64) -> Self {
+        Self::try_from(v as u8).unwrap_or(Self::Todo)
+    }
+}
+
+impl TryFrom<u8> for Status {
+    type Error = String;
+    fn try_from(v: u8) -> Result<Self, String> {
+        match v {
+            0 => Ok(Self::Todo),
+            1 => Ok(Self::InProcess),
+            2 => Ok(Self::Done),
+            _ => Err(format!("invalid status {v}")),
+        }
+    }
+}
+
+impl From<Status> for u8 {
+    fn from(v: Status) -> u8 {
+        v as u8
+    }
+}
+
+/// 表單送出的一筆工作。
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkInput {
+    pub name: String,
+    pub start_date: String,
+    pub end_date: String,
+    pub urgency: Urgency,
+    pub status: Status,
+    /// `None` 表示依日期自動計算；`Some` 是使用者在最後一次改日期之後手動設定的值。
+    pub estimate_hours: Option<f64>,
+    pub progress: u8,
+    pub note: Option<String>,
+    pub items: Vec<WorkItemInput>,
+}
+
+/// 詳細工作內容樹的一個節點；`children` 的順序就是兄弟之間的順序。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemInput {
+    pub content: String,
+    pub done: bool,
+    pub children: Vec<WorkItemInput>,
+}
+
+/// 工作清單表格的一列。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkSummary {
+    pub work_id: i64,
+    pub name: String,
+    pub start_date: String,
+    pub end_date: String,
+    pub urgency: Urgency,
+    pub status: Status,
+    pub estimate_hours: f64,
+    pub progress: u8,
+    pub note: Option<String>,
+}

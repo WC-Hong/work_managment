@@ -1,0 +1,53 @@
+import { invoke } from "@tauri-apps/api/core";
+
+export type Urgency = 0 | 1 | 2 | 3;
+export type Status = 0 | 1 | 2;
+
+export const URGENCY_LABELS: Record<Urgency, string> = {
+  0: "urgent",
+  1: "high",
+  2: "normal",
+  3: "low",
+};
+
+export const STATUS_LABELS: Record<Status, string> = {
+  0: "TODO",
+  1: "In Process",
+  2: "Done",
+};
+
+export interface WorkItemInput {
+  content: string;
+  done: boolean;
+  children: WorkItemInput[];
+}
+
+export interface WorkInput {
+  name: string;
+  startDate: string;
+  endDate: string;
+  urgency: Urgency;
+  status: Status;
+  /** null 表示依日期自動計算。 */
+  estimateHours: number | null;
+  progress: number;
+  note: string | null;
+  items: WorkItemInput[];
+}
+
+export interface WorkSummary {
+  workId: number;
+  name: string;
+  startDate: string;
+  endDate: string;
+  urgency: Urgency;
+  status: Status;
+  estimateHours: number;
+  progress: number;
+  note: string | null;
+}
+
+export const api = {
+  listWorks: () => invoke<WorkSummary[]>("list_works"),
+  createWork: (input: WorkInput) => invoke<number>("create_work", { input }),
+};

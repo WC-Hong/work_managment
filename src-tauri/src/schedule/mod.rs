@@ -1,0 +1,125 @@
+//! 工作排程模組：工作、詳細工作內容、放假的儲存與業務規則。
+//!
+//! SQLite schema、工作天計算、進度與狀態的連動規則都封裝在這裡，
+//! 對外只提供 [`Schedule`] 的方法。
+
+mod schema;
+mod types;
+
+use std::path::{Path, PathBuf};
+
+use chrono::NaiveDate;
+use rusqlite::{params, Connection};
+
+pub use types::*;
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("{0}")]
+    Validation(String),
+    #[error("database error: {0}")]
+    Db(#[from] rusqlite::Error),
+}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+pub struct Schedule {
+    conn: Connection,
+    path: PathBuf,
+}
+
+const NAME_MAX: usize = 50;
+const NOTE_MAX: usize = 255;
+
+impl Schedule {
+    /// 開啟（必要時建立）位於 `path` 的資料庫。
+    pub fn open(path: impl AsRef<Path>) -> Result<Self> {
+        let path = path.as_ref().to_path_buf();
+        let conn = schema::open(&path)?;
+        Ok(Self { conn, path })
+    }
+
+    pub fn create_work(&self, input: WorkInput) -> Result<i64> {
+        validate_work(&input)?;
+        self.conn.execute(
+            "INSERT INTO work (name, start_date, end_date, urgency, status, estimate_hours, progress, note)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                input.name.trim(),
+                input.start_date,
+                input.end_date,
+                input.urgency as i64,
+                input.status as i64,
+                input.estimate_hours.unwrap_or(0.0),
+                input.progress,
+                normalize_note(input.note),
+            ],
+        )?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    /// 所有工作，work_id 由大到小。
+    pub fn list_works(&self) -> Result<Vec<WorkSummary>> {
+        let mut stmt = self.conn.prepare(&format!("{SUMMARY_SELECT} ORDER BY work_id DESC"))?;
+        let rows = stmt.query_map([], summary_from_row)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+}
+
+const SUMMARY_SELECT: &str =
+    "SELECT work_id, name, start_date, end_date, urgency, status, estimate_hours, progress, note FROM work";
+
+fn summary_from_row(row: &rusqlite::Row) -> rusqlite::Result<WorkSummary> {
+    Ok(WorkSummary {
+        work_id: row.get(0)?,
+        name: row.get(1)?,
+        start_date: row.get(2)?,
+        end_date: row.get(3)?,
+        urgency: Urgency::from_db(row.get(4)?),
+        status: Status::from_db(row.get(5)?),
+        estimate_hours: row.get(6)?,
+        progress: row.get(7)?,
+        note: row.get(8)?,
+    })
+}
+
+fn validate_work(input: &WorkInput) -> Result<()> {
+    let name = input.name.trim();
+    if name.is_empty() {
+        return Err(Error::Validation("工作名稱為必填".into()));
+    }
+    check_len("工作名稱", name, NAME_MAX)?;
+    if let Some(note) = &input.note {
+        check_len("備註", note, NOTE_MAX)?;
+    }
+    validate_range(&input.start_date, &input.end_date)?;
+    Ok(())
+}
+
+fn check_len(field: &str, value: &str, max: usize) -> Result<()> {
+    if value.chars().count() > max {
+        return Err(Error::Validation(format!("{field}最多 {max} 字")));
+    }
+    Ok(())
+}
+
+fn parse_date(value: &str) -> Result<NaiveDate> {
+    // `%Y-%m-%d` 會接受 `2026-1-6`，所以另外檢查長度。
+    if value.len() != 10 {
+        return Err(Error::Validation(format!("日期格式錯誤：{value}")));
+    }
+    NaiveDate::parse_from_str(value, "%Y-%m-%d")
+        .map_err(|_| Error::Validation(format!("日期格式錯誤：{value}")))
+}
+
+fn validate_range(start: &str, end: &str) -> Result<(NaiveDate, NaiveDate)> {
+    let (s, e) = (parse_date(start)?, parse_date(end)?);
+    if e < s {
+        return Err(Error::Validation("結束日期不能早於起始日期".into()));
+    }
+    Ok((s, e))
+}
+
+fn normalize_note(note: Option<String>) -> Option<String> {
+    note.filter(|n| !n.trim().is_empty())
+}
