@@ -48,6 +48,16 @@ export function WorkForm({ onClose, onSaved }: Props) {
     }
   }
 
+  // 跟後端相同的連動規則，讓表單即時反映。
+  function setProgress(progress: number) {
+    const status: Status = progress === 0 ? 0 : progress === 100 ? 2 : 1;
+    setForm((f) => ({ ...f, progress, status }));
+  }
+
+  function setStatus(status: Status) {
+    setForm((f) => ({ ...f, status, progress: status === 2 ? 100 : f.progress }));
+  }
+
   const rangeInvalid = form.startDate !== "" && form.endDate !== "" && form.endDate < form.startDate;
 
   async function save(e: FormEvent) {
@@ -93,7 +103,7 @@ export function WorkForm({ onClose, onSaved }: Props) {
           </label>
           <label>
             目前狀態
-            <select value={form.status} onChange={(e) => set("status", Number(e.target.value) as Status)}>
+            <select value={form.status} onChange={(e) => setStatus(Number(e.target.value) as Status)}>
               {Object.entries(STATUS_LABELS).map(([v, l]) => (
                 <option key={v} value={v}>
                   {l}
@@ -115,6 +125,16 @@ export function WorkForm({ onClose, onSaved }: Props) {
           />
         </label>
         {autoEstimate === 0 && <p className="hint">此範圍沒有工作天</p>}
+        <label>
+          進度百分比：{form.progress}%
+          <input
+            type="range"
+            min={0}
+            max={100}
+            value={form.progress}
+            onChange={(e) => setProgress(Number(e.target.value))}
+          />
+        </label>
         <label>
           備註
           <textarea maxLength={255} value={form.note ?? ""} onChange={(e) => set("note", e.target.value || null)} />

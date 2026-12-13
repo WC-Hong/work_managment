@@ -107,3 +107,61 @@ pub struct WorkSummary {
     pub progress: u8,
     pub note: Option<String>,
 }
+
+/// 一筆工作的完整內容，包含詳細工作內容樹。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkDetail {
+    #[serde(flatten)]
+    pub summary: WorkSummary,
+    pub items: Vec<WorkItem>,
+}
+
+impl std::ops::Deref for WorkDetail {
+    type Target = WorkSummary;
+    fn deref(&self) -> &WorkSummary {
+        &self.summary
+    }
+}
+
+impl WorkDetail {
+    /// 轉成可以原樣送回 `update_work` 的表單內容（保留目前的預估工時）。
+    pub fn into_input(self) -> WorkInput {
+        let s = self.summary;
+        WorkInput {
+            name: s.name,
+            start_date: s.start_date,
+            end_date: s.end_date,
+            urgency: s.urgency,
+            status: s.status,
+            estimate_hours: Some(s.estimate_hours),
+            progress: s.progress,
+            note: s.note,
+            items: self.items.into_iter().map(WorkItem::into_input).collect(),
+        }
+    }
+}
+
+/// 已存檔的詳細工作內容節點。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItem {
+    pub item_id: i64,
+    pub content: String,
+    pub done: bool,
+    pub children: Vec<WorkItem>,
+}
+
+impl WorkItem {
+    pub fn into_input(self) -> WorkItemInput {
+        WorkItemInput {
+            content: self.content,
+            done: self.done,
+            children: self
+                .children
+                .into_iter()
+                .map(WorkItem::into_input)
+                .collect(),
+        }
+    }
+}

@@ -10,7 +10,7 @@ mod types;
 use std::path::{Path, PathBuf};
 
 use chrono::NaiveDate;
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
 pub use types::*;
 
@@ -18,6 +18,8 @@ pub use types::*;
 pub enum Error {
     #[error("{0}")]
     Validation(String),
+    #[error("找不到工作 {0}")]
+    WorkNotFound(i64),
     #[error("database error: {0}")]
     Db(#[from] rusqlite::Error),
 }
@@ -47,26 +49,81 @@ impl Schedule {
     }
 
     pub fn create_work(&self, input: WorkInput) -> Result<i64> {
-        validate_work(&input)?;
-        let estimate = match input.estimate_hours {
-            Some(h) => h,
-            None => self.compute_estimate(&input.start_date, &input.end_date)?,
-        };
+        let input = self.prepare(input, (0, Status::Todo))?;
         self.conn.execute(
             "INSERT INTO work (name, start_date, end_date, urgency, status, estimate_hours, progress, note)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             params![
-                input.name.trim(),
+                input.name,
                 input.start_date,
                 input.end_date,
                 input.urgency as i64,
                 input.status as i64,
-                estimate,
+                input.estimate_hours,
                 input.progress,
-                normalize_note(input.note),
+                input.note,
             ],
         )?;
         Ok(self.conn.last_insert_rowid())
+    }
+
+    /// 用表單送出的內容整個取代一筆工作。
+    pub fn update_work(&self, work_id: i64, input: WorkInput) -> Result<()> {
+        let current = self.get_work(work_id)?;
+        let input = self.prepare(input, (current.progress, current.status))?;
+        self.conn.execute(
+            "UPDATE work SET name = ?2, start_date = ?3, end_date = ?4, urgency = ?5, status = ?6,
+                 estimate_hours = ?7, progress = ?8, note = ?9
+             WHERE work_id = ?1",
+            params![
+                work_id,
+                input.name,
+                input.start_date,
+                input.end_date,
+                input.urgency as i64,
+                input.status as i64,
+                input.estimate_hours,
+                input.progress,
+                input.note,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_work(&self, work_id: i64) -> Result<WorkDetail> {
+        let summary = self
+            .conn
+            .query_row(
+                &format!("{SUMMARY_SELECT} WHERE work_id = ?1"),
+                [work_id],
+                summary_from_row,
+            )
+            .optional()?
+            .ok_or(Error::WorkNotFound(work_id))?;
+        Ok(WorkDetail {
+            summary,
+            items: vec![],
+        })
+    }
+
+    /// 驗證並套用業務規則：預估工時的預設值、進度與狀態的連動。
+    fn prepare(&self, input: WorkInput, previous: (u8, Status)) -> Result<Prepared> {
+        validate_work(&input)?;
+        let estimate_hours = match input.estimate_hours {
+            Some(h) => h,
+            None => self.compute_estimate(&input.start_date, &input.end_date)?,
+        };
+        let (progress, status) = link_progress_and_status(previous, (input.progress, input.status));
+        Ok(Prepared {
+            name: input.name.trim().to_string(),
+            start_date: input.start_date,
+            end_date: input.end_date,
+            urgency: input.urgency,
+            status,
+            estimate_hours,
+            progress,
+            note: normalize_note(input.note),
+        })
     }
 
     /// 所有工作，work_id 由大到小。
@@ -76,6 +133,35 @@ impl Schedule {
             .prepare(&format!("{SUMMARY_SELECT} ORDER BY work_id DESC"))?;
         let rows = stmt.query_map([], summary_from_row)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+}
+
+struct Prepared {
+    name: String,
+    start_date: String,
+    end_date: String,
+    urgency: Urgency,
+    status: Status,
+    estimate_hours: f64,
+    progress: u8,
+    note: Option<String>,
+}
+
+/// 進度有變時由進度決定狀態；否則狀態改成 Done 時把進度設為 100。
+fn link_progress_and_status(previous: (u8, Status), next: (u8, Status)) -> (u8, Status) {
+    let (prev_progress, prev_status) = previous;
+    let (progress, status) = next;
+    if progress != prev_progress {
+        let status = match progress {
+            0 => Status::Todo,
+            100 => Status::Done,
+            _ => Status::InProcess,
+        };
+        (progress, status)
+    } else if status == Status::Done && prev_status != Status::Done {
+        (100, Status::Done)
+    } else {
+        (progress, status)
     }
 }
 
@@ -107,6 +193,9 @@ fn validate_work(input: &WorkInput) -> Result<()> {
     validate_range(&input.start_date, &input.end_date)?;
     if let Some(h) = input.estimate_hours {
         validate_estimate(h)?;
+    }
+    if input.progress > 100 {
+        return Err(Error::Validation("進度必須在 0–100 之間".into()));
     }
     Ok(())
 }
