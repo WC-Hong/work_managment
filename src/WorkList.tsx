@@ -1,13 +1,28 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, STATUS_LABELS, URGENCY_LABELS, WorkSummary } from "./api";
 import { formatEstimate } from "./estimate";
+import { applySort, nextSort, NO_SORT, SortColumn, sortArrow, SortState } from "./sort";
 import { WorkForm } from "./WorkForm";
+
+const COLUMNS: [SortColumn, string][] = [
+  ["name", "工作名稱"],
+  ["startDate", "起始日期"],
+  ["endDate", "結束日期"],
+  ["urgency", "緊急程度"],
+  ["status", "目前狀態"],
+  ["estimateHours", "預估工時"],
+  ["progress", "進度百分比"],
+  ["note", "備註"],
+];
 
 export function WorkList() {
   const [works, setWorks] = useState<WorkSummary[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [sort, setSort] = useState<SortState>(NO_SORT);
+
+  const rows = useMemo(() => applySort(works, sort), [works, sort]);
 
   const refresh = useCallback(async () => {
     try {
@@ -35,18 +50,15 @@ export function WorkList() {
       <table className="works">
         <thead>
           <tr>
-            <th>工作名稱</th>
-            <th>起始日期</th>
-            <th>結束日期</th>
-            <th>緊急程度</th>
-            <th>目前狀態</th>
-            <th>預估工時</th>
-            <th>進度百分比</th>
-            <th>備註</th>
+            {COLUMNS.map(([column, label]) => (
+              <th key={column} onClick={() => setSort((s) => nextSort(s, column))}>
+                {label} {sortArrow(sort, column)}
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody>
-          {works.map((w) => (
+          {rows.map((w) => (
             <tr key={w.workId}>
               <td className="editable cell-name" title="開啟修改視窗" onClick={() => setEditingId(w.workId)}>
                 {w.name}
