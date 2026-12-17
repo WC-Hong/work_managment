@@ -114,7 +114,7 @@ impl Schedule {
         Ok(work_id)
     }
 
-    /// 局部更新欄位，套用跟表單存檔相同的規則（改狀態時連動進度）。
+    /// 局部更新欄位，套用跟表單存檔相同的規則（改狀態或進度時互相連動）。
     pub fn patch_work(&self, work_id: i64, patch: WorkPatch) -> Result<()> {
         let mut input = self.get_work(work_id)?.into_input();
         match patch {
@@ -130,6 +130,7 @@ impl Schedule {
             WorkPatch::Urgency(u) => input.urgency = u,
             WorkPatch::Status(s) => input.status = s,
             WorkPatch::Estimate(h) => input.estimate_hours = h,
+            WorkPatch::Progress(p) => input.progress = p,
         }
         self.update_work(work_id, input)
     }

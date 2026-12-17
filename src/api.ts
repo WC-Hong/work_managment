@@ -4,10 +4,10 @@ export type Urgency = 0 | 1 | 2 | 3;
 export type Status = 0 | 1 | 2;
 
 export const URGENCY_LABELS: Record<Urgency, string> = {
-  0: "urgent",
-  1: "high",
-  2: "normal",
-  3: "low",
+  0: "Urgent",
+  1: "High",
+  2: "Normal",
+  3: "Low",
 };
 
 export const STATUS_LABELS: Record<Status, string> = {
@@ -62,7 +62,8 @@ export type WorkPatch =
   | { field: "dates"; value: { startDate: string; endDate: string; estimateHours: number } }
   | { field: "urgency"; value: Urgency }
   | { field: "status"; value: Status }
-  | { field: "estimate"; value: number };
+  | { field: "estimate"; value: number }
+  | { field: "progress"; value: number };
 
 export interface SearchQuery {
   name: string;

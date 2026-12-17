@@ -98,6 +98,7 @@ pub enum WorkPatch {
     Urgency(Urgency),
     Status(Status),
     Estimate(f64),
+    Progress(u8),
 }
 
 /// 工作清單表格的一列。

@@ -78,6 +78,23 @@ fn changing_status_to_todo_keeps_progress() {
 }
 
 #[test]
+fn changing_progress_links_status() {
+    let (f, id) = setup();
+    for (progress, status) in [(100, Status::Done), (0, Status::Todo), (60, Status::InProcess)] {
+        f.schedule
+            .patch_work(id, WorkPatch::Progress(progress))
+            .unwrap();
+        let w = f.schedule.get_work(id).unwrap();
+        assert_eq!((w.progress, w.status), (progress, status));
+    }
+    assert!(
+        f.schedule
+            .patch_work(id, WorkPatch::Progress(101))
+            .is_err()
+    );
+}
+
+#[test]
 fn estimate_can_be_set_directly() {
     let (f, id) = setup();
     f.schedule
