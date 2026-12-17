@@ -1,5 +1,4 @@
 import { FormEvent, useEffect, useState } from "react";
-import { confirm } from "@tauri-apps/plugin-dialog";
 import {
   api,
   progressForStatus,
@@ -55,6 +54,7 @@ export function WorkForm({ workId, initialStatus = 0, onClose, onSaved }: Props)
   const [error, setError] = useState<string | null>(null);
   const [autoEstimate, setAutoEstimate] = useState<number | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
     if (workId === undefined) {
@@ -149,8 +149,8 @@ export function WorkForm({ workId, initialStatus = 0, onClose, onSaved }: Props)
   }
 
   async function remove() {
+    setConfirmDelete(false);
     if (workId === undefined) return;
-    if (!(await confirm(`確定要刪除「${initial.name}」嗎？`, { title: "刪除工作", kind: "warning" }))) return;
     try {
       await api.deleteWork(workId);
       onSaved();
@@ -242,7 +242,7 @@ export function WorkForm({ workId, initialStatus = 0, onClose, onSaved }: Props)
         {error && <p className="field-error">{error}</p>}
         <div className="actions">
           {editing && (
-            <button type="button" className="danger left" onClick={remove} disabled={loading}>
+            <button type="button" className="danger left" onClick={() => setConfirmDelete(true)} disabled={loading}>
               刪除
             </button>
           )}
@@ -254,6 +254,15 @@ export function WorkForm({ workId, initialStatus = 0, onClose, onSaved }: Props)
           </button>
         </div>
       </form>
+      {confirmDelete && (
+        <ConfirmModal
+          title="刪除工作"
+          message={`確定要刪除「${initial.name}」嗎？`}
+          confirmLabel="刪除"
+          onConfirm={remove}
+          onCancel={() => setConfirmDelete(false)}
+        />
+      )}
       {confirmLeave && (
         <ConfirmModal
           title="放棄修改"

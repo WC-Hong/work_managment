@@ -1,6 +1,6 @@
 import { CSSProperties, useState } from "react";
-import { confirm } from "@tauri-apps/plugin-dialog";
 import { api, STATUS_LABELS, Status, URGENCY_LABELS, Urgency, WorkPatch, WorkSummary } from "./api";
+import { ConfirmModal } from "./ConfirmModal";
 import { clampEnd, isCompleteDate } from "./date";
 import { EnumOptions } from "./EnumOptions";
 import { formatEstimate } from "./estimate";
@@ -19,6 +19,7 @@ interface Props {
 /** 工作清單的一列：日期用日曆、緊急程度與狀態用下拉選單、預估工時用文字輸入直接修改。 */
 export function WorkRow({ work: w, onOpen, onChanged, onError }: Props) {
   const [editing, setEditing] = useState<Editing>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   /** 拖曳中的進度；放開後才存檔。 */
   const [draftProgress, setDraftProgress] = useState<number | null>(null);
   const progress = draftProgress ?? w.progress;
@@ -57,7 +58,7 @@ export function WorkRow({ work: w, onOpen, onChanged, onError }: Props) {
   }
 
   async function remove() {
-    if (!(await confirm(`確定要刪除「${w.name}」嗎？`, { title: "刪除工作", kind: "warning" }))) return;
+    setConfirmDelete(false);
     try {
       await api.deleteWork(w.workId);
     } catch (err) {
@@ -149,9 +150,18 @@ export function WorkRow({ work: w, onOpen, onChanged, onError }: Props) {
       </td>
       <td title={w.note ?? ""}>{w.note}</td>
       <td className="actions-col">
-        <button className="danger row-delete" title="刪除工作" onClick={remove}>
+        <button className="danger row-delete" title="刪除工作" onClick={() => setConfirmDelete(true)}>
           刪除
         </button>
+        {confirmDelete && (
+          <ConfirmModal
+            title="刪除工作"
+            message={`確定要刪除「${w.name}」嗎？`}
+            confirmLabel="刪除"
+            onConfirm={remove}
+            onCancel={() => setConfirmDelete(false)}
+          />
+        )}
       </td>
     </tr>
   );
