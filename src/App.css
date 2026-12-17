@@ -422,12 +422,159 @@ td select {
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
+/* 唯讀的進度條（工作板卡片），外觀跟上面的進度條一樣。 */
+.progress-track {
+  flex: 1;
+  min-width: 0;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--accent) var(--value), var(--track) var(--value));
+}
+
 .progress-text {
   min-width: 3em;
   text-align: right;
   font-size: 12px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 工作板 ---------- */
+.board-view .field-error {
+  margin-bottom: 12px;
+}
+
+.board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+/* 群組底色跟工作清單的目前狀態下拉選單一樣。 */
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 2px solid transparent;
+  border-radius: var(--radius);
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+
+.group.status-0 { background: var(--status-todo); }
+.group.status-1 { background: var(--status-doing); }
+.group.status-2 { background: var(--status-done); }
+
+.group.drop-target {
+  border-color: var(--accent);
+  border-style: dashed;
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.group-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.group-header h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.group-header .spacer {
+  flex: 1;
+}
+
+.group-count {
+  min-width: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.group-add {
+  font-size: 18px;
+  line-height: 1;
+  color: var(--muted);
+}
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: var(--shadow-sm);
+  cursor: grab;
+  user-select: none;
+  transition: border-color 0.12s, box-shadow 0.12s, transform 0.12s;
+}
+
+.card:hover {
+  border-color: var(--accent);
+  box-shadow: var(--shadow);
+  transform: translateY(-1px);
+}
+
+.card.dragging {
+  opacity: 0.4;
+}
+
+.card-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.card-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.card-dates {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 緊急程度標籤，顏色跟工作清單的緊急程度文字一樣。 */
+.urgency-tag {
+  flex: none;
+  padding: 0 8px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.urgency-tag.urgency-0 { color: var(--urgent); font-weight: 600; }
+.urgency-tag.urgency-1 { color: var(--high); }
+.urgency-tag.urgency-2 { color: var(--muted); }
+.urgency-tag.urgency-3 { color: var(--done); }
+
+.group-add-bottom {
+  border-style: dashed;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
 }
 
 /* ---------- 對話框 ---------- */

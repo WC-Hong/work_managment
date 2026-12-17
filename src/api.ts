@@ -16,6 +16,18 @@ export const STATUS_LABELS: Record<Status, string> = {
   2: "Done",
 };
 
+/** 跟後端相同的連動規則：只改狀態時由狀態決定進度。 */
+export function progressForStatus(status: Status, progress: number): number {
+  if (status === 0) return 0;
+  if (status === 2) return 100;
+  return Math.min(Math.max(progress, 1), 99);
+}
+
+/** 跟後端相同的連動規則：改進度時由進度決定狀態。 */
+export function statusForProgress(progress: number): Status {
+  return progress === 0 ? 0 : progress === 100 ? 2 : 1;
+}
+
 export interface WorkItemInput {
   content: string;
   done: boolean;
@@ -45,6 +57,13 @@ export interface WorkSummary {
   estimateHours: number;
   progress: number;
   note: string | null;
+}
+
+/** 工作板：依目前狀態分成三個群組，已依結束日期、緊急程度排序。 */
+export interface Board {
+  todo: WorkSummary[];
+  inProcess: WorkSummary[];
+  done: WorkSummary[];
 }
 
 export interface WorkItem {
@@ -84,6 +103,7 @@ export interface DayOffInput {
 export const api = {
   listWorks: () => invoke<WorkSummary[]>("list_works"),
   searchWorks: (query: SearchQuery) => invoke<WorkSummary[]>("search_works", { query }),
+  board: () => invoke<Board>("board"),
   computeEstimate: (start: string, end: string) => invoke<number>("compute_estimate", { start, end }),
   getWork: (workId: number) => invoke<WorkDetail>("get_work", { workId }),
   createWork: (input: WorkInput) => invoke<number>("create_work", { input }),

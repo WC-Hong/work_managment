@@ -49,9 +49,9 @@ fn choosing_done_without_touching_progress_sets_100() {
 }
 
 #[test]
-fn choosing_in_process_keeps_progress() {
+fn choosing_in_process_on_create_sets_progress_1() {
     let f = open();
-    assert_eq!(create(&f, 0, Status::InProcess), (0, Status::InProcess));
+    assert_eq!(create(&f, 0, Status::InProcess), (1, Status::InProcess));
 }
 
 #[test]
@@ -61,7 +61,7 @@ fn changed_progress_wins_over_chosen_status() {
 }
 
 #[test]
-fn choosing_todo_keeps_progress_on_update() {
+fn choosing_todo_sets_progress_0_on_update() {
     let f = open();
     let id = f
         .schedule
@@ -73,7 +73,24 @@ fn choosing_todo_keeps_progress_on_update() {
     w.status = Status::Todo;
     f.schedule.update_work(id, w).unwrap();
     let saved = f.schedule.get_work(id).unwrap();
-    assert_eq!((saved.progress, saved.status), (60, Status::Todo));
+    assert_eq!((saved.progress, saved.status), (0, Status::Todo));
+}
+
+#[test]
+fn choosing_in_process_after_done_sets_99_on_update() {
+    let f = open();
+    let id = f
+        .schedule
+        .create_work(work("A", "2026-01-05", "2026-01-09"))
+        .unwrap();
+    let mut w = f.schedule.get_work(id).unwrap().into_input();
+    w.status = Status::Done;
+    f.schedule.update_work(id, w.clone()).unwrap();
+    let mut w = f.schedule.get_work(id).unwrap().into_input();
+    w.status = Status::InProcess;
+    f.schedule.update_work(id, w).unwrap();
+    let saved = f.schedule.get_work(id).unwrap();
+    assert_eq!((saved.progress, saved.status), (99, Status::InProcess));
 }
 
 #[test]

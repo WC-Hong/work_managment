@@ -1,6 +1,15 @@
 import { FormEvent, useEffect, useState } from "react";
 import { confirm } from "@tauri-apps/plugin-dialog";
-import { api, STATUS_LABELS, Status, URGENCY_LABELS, Urgency, WorkInput } from "./api";
+import {
+  api,
+  progressForStatus,
+  STATUS_LABELS,
+  Status,
+  statusForProgress,
+  URGENCY_LABELS,
+  Urgency,
+  WorkInput,
+} from "./api";
 import { EnumOptions } from "./EnumOptions";
 import { EstimateInput } from "./EstimateInput";
 import { clampEnd, isCompleteDate, today } from "./date";
@@ -25,13 +34,21 @@ const EMPTY: FormState = {
 interface Props {
   /** 有值時是修改視窗，沒有值時是新增視窗。 */
   workId?: number;
+  /** 新增時預設的目前狀態（預設 TODO）；進度依狀態預設。 */
+  initialStatus?: Status;
   onClose: () => void;
   onSaved: () => void;
 }
 
-export function WorkForm({ workId, onClose, onSaved }: Props) {
+export function WorkForm({ workId, initialStatus = 0, onClose, onSaved }: Props) {
   const editing = workId !== undefined;
-  const [blank] = useState<FormState>(() => ({ ...EMPTY, startDate: today(), endDate: today() }));
+  const [blank] = useState<FormState>(() => ({
+    ...EMPTY,
+    startDate: today(),
+    endDate: today(),
+    status: initialStatus,
+    progress: progressForStatus(initialStatus, EMPTY.progress),
+  }));
   const [form, setForm] = useState<FormState>(blank);
   const [initial, setInitial] = useState<FormState>(blank);
   const [loading, setLoading] = useState(editing);
@@ -100,12 +117,11 @@ export function WorkForm({ workId, onClose, onSaved }: Props) {
 
   // 跟後端相同的連動規則，讓表單即時反映。
   function setProgress(progress: number) {
-    const status: Status = progress === 0 ? 0 : progress === 100 ? 2 : 1;
-    setForm((f) => ({ ...f, progress, status }));
+    setForm((f) => ({ ...f, progress, status: statusForProgress(progress) }));
   }
 
   function setStatus(status: Status) {
-    setForm((f) => ({ ...f, status, progress: status === 2 ? 100 : f.progress }));
+    setForm((f) => ({ ...f, status, progress: progressForStatus(status, f.progress) }));
   }
 
   const rangeInvalid = form.startDate !== "" && form.endDate !== "" && form.endDate < form.startDate;

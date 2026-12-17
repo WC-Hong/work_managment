@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Board } from "./Board";
 import { PublicHolidaySyncNotice } from "./PublicHolidaySyncNotice";
 import { WorkList } from "./WorkList";
 import "./App.css";
@@ -27,7 +28,10 @@ function App() {
           ))}
         </nav>
       </header>
-      <section className="tab-panel">{tab === "工作清單" ? <WorkList /> : null}</section>
+      <section className="tab-panel">
+        {tab === "工作清單" && <WorkList />}
+        {tab === "工作板" && <Board />}
+      </section>
       <PublicHolidaySyncNotice />
     </main>
   );
