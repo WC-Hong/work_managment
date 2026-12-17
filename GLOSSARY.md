@@ -38,9 +38,27 @@ _Avoid_: State, stage
 How far a Work has advanced, from 0 to 100 percent, set by the user. Drives Status: 0 → TODO, 1–99 → In Process, 100 → Done.
 _Avoid_: Completion, percent done
 
+**完成日期 (Done Date)**:
+The date a Work's Status last became Done; empty whenever the Work is not Done. Set by the app, never by the user.
+_Avoid_: Finish date, completed at
+
 **預估工時 (Estimate)**:
 The number of working hours a Work is expected to take. Derived from the Working Days in its date range whenever the dates change; the user may override it in between.
 _Avoid_: 花費時間, spent time, duration, actual time
+
+### Board
+
+**工作板 (Board)**:
+The view that shows every Work grouped by its Status.
+_Avoid_: 工作版, kanban
+
+**群組 (Group)**:
+The part of the Board holding the Works of one Status. A Done Work whose Done Date is more than two weeks ago drops out of its Group.
+_Avoid_: 欄, column, frame, lane
+
+**卡片 (Card)**:
+How a single Work appears inside a Group; a way of showing a Work, not a separate thing.
+_Avoid_: Ticket, tile
 
 ### Calendar
 
