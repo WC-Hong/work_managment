@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { WorkItem, WorkItemInput } from "./api";
 
 /** 表單裡的詳細工作內容節點；key 是前端用的暫時識別，item_id 由後端配發。 */
@@ -19,6 +20,16 @@ export function fromSaved(items: WorkItem[]): FormItem[] {
 
 export function toInput(items: FormItem[]): WorkItemInput[] {
   return items.map((i) => ({ content: i.content, done: i.done, children: toInput(i.children) }));
+}
+
+/** 轉成 markdown 清單：每項一行 `- 內容`，每多一層多縮排 2 個空白；不輸出已完成的 checkbox。 */
+export function toMarkdown(items: FormItem[], depth = 0): string {
+  return items
+    .map((i) => {
+      const line = `${"  ".repeat(depth)}- ${i.content}`;
+      return i.children.length ? `${line}\n${toMarkdown(i.children, depth + 1)}` : line;
+    })
+    .join("\n");
 }
 
 /** 對 key 所在的那一層兄弟套用 `f`。 */
@@ -69,13 +80,33 @@ interface Props {
 }
 
 export function WorkItemTree({ items, onChange }: Props) {
+  const [copyNotice, setCopyNotice] = useState<string | null>(null);
+  const noticeTimer = useRef<number>(undefined);
+  useEffect(() => () => window.clearTimeout(noticeTimer.current), []);
+
+  async function copy() {
+    let notice = "已複製";
+    try {
+      await navigator.clipboard.writeText(toMarkdown(items));
+    } catch (err) {
+      notice = `複製失敗：${err}`;
+    }
+    setCopyNotice(notice);
+    window.clearTimeout(noticeTimer.current);
+    noticeTimer.current = window.setTimeout(() => setCopyNotice(null), 1500);
+  }
+
   return (
     <div className="items">
       <Level items={items} depth={0} root={items} onChange={onChange} />
-      <div>
+      <div className="items-actions">
         <button type="button" onClick={() => onChange([...items, newItem()])}>
           ＋ 增加工作內容
         </button>
+        <button type="button" title="複製成 markdown 清單" disabled={items.length === 0} onClick={copy}>
+          複製
+        </button>
+        {copyNotice && <span className="hint" role="status">{copyNotice}</span>}
       </div>
     </div>
   );
