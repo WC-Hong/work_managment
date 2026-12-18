@@ -698,9 +698,9 @@ table.gantt th.gantt-day.off {
 /* 放假原因寫在日期底下；同一段假日只寫在最左格，文字延伸到整段。 */
 .gantt-label {
   position: relative;
-  height: 18px;
-  font-size: 13px;
-  line-height: 18px;
+  height: 22px;
+  font-size: 15px;
+  line-height: 22px;
 }
 
 .gantt-label span {
