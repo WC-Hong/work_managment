@@ -1,13 +1,18 @@
 import { CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, Gantt as GanttData, GanttDay, GanttWork } from "./api";
 import { today } from "./date";
+import { DayOffForm } from "./DayOffForm";
 import { addDays, dayHeader, daysBetween, GANTT_DAYS, labelRun, visibleLabels, windowStart } from "./ganttLayout";
+import { WorkForm } from "./WorkForm";
 
 /** 甘特圖：預設上週＋本週＋下週，可以左右捲動；每件工作畫成依目前狀態上色的色塊。 */
 export function Gantt() {
   const [from, setFrom] = useState(() => windowStart(today()));
   const [data, setData] = useState<GanttData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [addingDayOff, setAddingDayOff] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
   // 連續換範圍時只採用最後一次查詢的結果。
   const latest = useRef(0);
 
@@ -36,6 +41,10 @@ export function Gantt() {
       <div className="toolbar">
         <span className="spacer" />
         {!showsToday && <button onClick={() => setFrom(windowStart(today()))}>回到當前日期</button>}
+        <button className="primary" onClick={() => setCreating(true)}>
+          ＋ 新增工作
+        </button>
+        <button onClick={() => setAddingDayOff(true)}>新增假日</button>
       </div>
       {error && (
         <p className="field-error">
@@ -72,7 +81,9 @@ export function Gantt() {
             </tr>
           </thead>
           <tbody>
-            {data?.works.map((w) => <GanttRow key={w.workId} work={w} days={days} now={now} />)}
+            {data?.works.map((w) => (
+              <GanttRow key={w.workId} work={w} days={days} now={now} onOpen={() => setEditingId(w.workId)} />
+            ))}
             {data?.works.length === 0 && (
               <tr>
                 <td className="empty" colSpan={days.length + 1}>
@@ -91,6 +102,9 @@ export function Gantt() {
           </tfoot>
         </table>
       </div>
+      {addingDayOff && <DayOffForm onClose={() => setAddingDayOff(false)} onSaved={refresh} />}
+      {creating && <WorkForm onClose={() => setCreating(false)} onSaved={refresh} />}
+      {editingId !== null && <WorkForm workId={editingId} onClose={() => setEditingId(null)} onSaved={refresh} />}
     </div>
   );
 }
@@ -100,12 +114,22 @@ function dayClass(d: GanttDay, now: string): string {
 }
 
 /** 工作區間內不放假的格子塗上目前狀態的顏色；進度只寫在畫面上第一個塗色的格子。 */
-function GanttRow({ work: w, days, now }: { work: GanttWork; days: GanttDay[]; now: string }) {
+function GanttRow({
+  work: w,
+  days,
+  now,
+  onOpen,
+}: {
+  work: GanttWork;
+  days: GanttDay[];
+  now: string;
+  onOpen: () => void;
+}) {
   const painted = days.map((d) => !d.off && w.startDate <= d.date && d.date <= w.endDate);
   const first = painted.indexOf(true);
   return (
     <tr>
-      <td className="gantt-name" title={w.name}>
+      <td className="gantt-name editable" title={`${w.name}（點擊開啟修改視窗）`} onClick={onOpen}>
         {w.name}
       </td>
       {days.map((d, i) => (
