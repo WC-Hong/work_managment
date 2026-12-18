@@ -231,6 +231,8 @@ pub struct Gantt {
 pub struct GanttDay {
     pub date: String,
     pub off: bool,
+    /// 放假原因：國定假日寫節日名稱；平日的自己的放假寫原因；其他為 `None`。
+    pub label: Option<String>,
 }
 
 /// 甘特圖的一列。

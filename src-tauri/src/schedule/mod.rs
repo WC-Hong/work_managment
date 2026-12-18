@@ -305,7 +305,7 @@ impl Schedule {
         Ok(board)
     }
 
-    /// 從 `from` 起 [`GANTT_DAYS`] 天的甘特圖：每天是否放假，以及跟這段日期重疊的所有工作（不分目前狀態）。
+    /// 從 `from` 起 [`GANTT_DAYS`] 天的甘特圖：每天是否放假與放假原因，以及跟這段日期重疊的所有工作（不分目前狀態）。
     pub fn gantt(&self, from: &str, _today: NaiveDate) -> Result<Gantt> {
         let from = parse_date(from)?;
         let last = from + chrono::Days::new(GANTT_DAYS - 1);
@@ -316,6 +316,7 @@ impl Schedule {
             .map(|d| GanttDay {
                 date: d.to_string(),
                 off: calendar.is_off(d),
+                label: calendar.label(d),
             })
             .collect();
         // urgency 以 0 = urgent 儲存，由小到大就是由急到緩。

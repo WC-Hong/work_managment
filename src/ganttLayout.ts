@@ -31,3 +31,15 @@ export function windowStart(base: string): string {
 export function dayHeader(date: string): string {
   return `${date.slice(5, 7)}/${date.slice(8, 10)}(${WEEKDAYS[toUtc(date).getUTCDay()]})`;
 }
+
+/** 相同原因的連續日子只在最左邊看得到的那一格寫原因；被 null 或不同的原因隔開時重新寫。 */
+export function visibleLabels(days: { label: string | null }[]): (string | null)[] {
+  return days.map((d, i) => (d.label !== null && (i === 0 || days[i - 1].label !== d.label) ? d.label : null));
+}
+
+/** 從第 `index` 天起，原因相同的連續天數。 */
+export function labelRun(days: { label: string | null }[], index: number): number {
+  let n = 1;
+  while (index + n < days.length && days[index + n].label === days[index].label) n++;
+  return n;
+}

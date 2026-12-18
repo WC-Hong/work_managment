@@ -2,6 +2,7 @@ mod common;
 
 use chrono::NaiveDate;
 use common::{Fixture, open, work};
+use work_managment_lib::public_holidays::PublicHoliday;
 use work_managment_lib::schedule::{DayOffInput, Gantt, Status, Urgency};
 
 /// 視窗第一天：2026-01-05（一），最後一天 2026-01-25（日）。
@@ -103,4 +104,94 @@ fn day_off(start: &str, end: &str, reason: &str) -> DayOffInput {
         end_date: end.into(),
         reason: reason.into(),
     }
+}
+
+fn public_holiday(f: &Fixture, dates: &[(&str, &str)]) {
+    let holidays: Vec<PublicHoliday> = dates
+        .iter()
+        .map(|(d, name)| PublicHoliday {
+            date: date(d),
+            name: (*name).into(),
+        })
+        .collect();
+    f.schedule.replace_public_holidays(2026, &holidays).unwrap();
+}
+
+fn leave(f: &Fixture, start: &str, end: &str, reason: &str) {
+    f.schedule.add_day_off(day_off(start, end, reason)).unwrap();
+}
+
+fn label(g: &Gantt, d: &str) -> Option<String> {
+    g.days
+        .iter()
+        .find(|day| day.date == d)
+        .unwrap()
+        .label
+        .clone()
+}
+
+#[test]
+fn plain_weekend_and_working_day_have_no_label() {
+    let f = open();
+    let g = gantt(&f);
+    assert_eq!(label(&g, "2026-01-10"), None);
+    assert_eq!(label(&g, "2026-01-12"), None);
+}
+
+#[test]
+fn public_holiday_on_weekend_shows_its_name() {
+    let f = open();
+    public_holiday(&f, &[("2026-01-10", "某節日")]);
+    assert_eq!(label(&gantt(&f), "2026-01-10").as_deref(), Some("某節日"));
+}
+
+#[test]
+fn own_day_off_on_weekend_has_no_label() {
+    let f = open();
+    leave(&f, "2026-01-10", "2026-01-11", "出國");
+    let g = gantt(&f);
+    assert_eq!(label(&g, "2026-01-10"), None);
+    assert_eq!(label(&g, "2026-01-11"), None);
+}
+
+#[test]
+fn public_holiday_wins_over_own_day_off() {
+    let f = open();
+    leave(&f, "2026-01-06", "2026-01-06", "請假");
+    public_holiday(&f, &[("2026-01-06", "某節日")]);
+    assert_eq!(label(&gantt(&f), "2026-01-06").as_deref(), Some("某節日"));
+}
+
+#[test]
+fn overlapping_own_day_offs_use_the_earliest_added() {
+    let f = open();
+    leave(&f, "2026-01-06", "2026-01-08", "先請");
+    leave(&f, "2026-01-05", "2026-01-07", "後請");
+    let g = gantt(&f);
+    assert_eq!(label(&g, "2026-01-05").as_deref(), Some("後請"));
+    assert_eq!(label(&g, "2026-01-07").as_deref(), Some("先請"));
+}
+
+#[test]
+fn leave_from_thursday_to_monday_across_a_friday_holiday() {
+    let f = open();
+    // 01-08（四）請假到 01-12（一），01-09（五）是國定假日。
+    leave(&f, "2026-01-08", "2026-01-12", "請假");
+    public_holiday(&f, &[("2026-01-09", "勞動節")]);
+    let g = gantt(&f);
+    let labels: Vec<Option<&str>> = ["08", "09", "10", "11", "12"]
+        .iter()
+        .map(|d| {
+            g.days
+                .iter()
+                .find(|day| day.date == format!("2026-01-{d}"))
+                .unwrap()
+                .label
+                .as_deref()
+        })
+        .collect();
+    assert_eq!(
+        labels,
+        [Some("請假"), Some("勞動節"), None, None, Some("請假")]
+    );
 }

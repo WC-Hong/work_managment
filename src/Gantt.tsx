@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import { api, Gantt as GanttData, GanttDay, GanttWork } from "./api";
 import { today } from "./date";
-import { dayHeader, windowStart } from "./ganttLayout";
+import { dayHeader, labelRun, visibleLabels, windowStart } from "./ganttLayout";
 
 /** 甘特圖：上週＋本週＋下週，每件工作畫成依目前狀態上色的色塊。 */
 export function Gantt() {
@@ -26,6 +26,7 @@ export function Gantt() {
   }, [refresh]);
 
   const days = data?.days ?? [];
+  const labels = visibleLabels(days);
   const now = today();
 
   return (
@@ -49,9 +50,17 @@ export function Gantt() {
           <thead>
             <tr>
               <th className="gantt-name">工作名稱</th>
-              {days.map((d) => (
+              {days.map((d, i) => (
                 <th key={d.date} className={dayClass(d, now)}>
-                  {dayHeader(d.date)}
+                  <div>{dayHeader(d.date)}</div>
+                  <div className="gantt-label">
+                    {labels[i] && (
+                      // 原因可以延伸到同一段假日的其他格子。
+                      <span title={labels[i]} style={{ "--run": labelRun(days, i) } as CSSProperties}>
+                        {labels[i]}
+                      </span>
+                    )}
+                  </div>
                 </th>
               ))}
             </tr>

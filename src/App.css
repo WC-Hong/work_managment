@@ -607,9 +607,12 @@ table.gantt .gantt-name-col {
   width: 200px;
 }
 
-table.gantt th,
 table.gantt td {
   height: 34px;
+}
+
+table.gantt th,
+table.gantt td {
   padding: 0;
   border-bottom: 1px solid var(--border);
   border-left: 1px solid var(--border);
@@ -619,6 +622,7 @@ table.gantt th {
   position: sticky;
   top: 0;
   z-index: 1;
+  padding: 4px 0 2px;
   background: var(--surface-2);
   color: var(--muted);
   font-size: 12px;
@@ -651,6 +655,29 @@ table.gantt td.empty {
 /* 假日用淡斜線紋路，不用灰色，避免跟 TODO 的顏色撞色。 */
 table.gantt .gantt-day.off {
   background-image: repeating-linear-gradient(-45deg, transparent 0 5px, var(--off-stripe) 5px 6px);
+}
+
+/* 放假原因寫在日期底下；同一段假日只寫在最左格，文字延伸到整段。 */
+.gantt-label {
+  position: relative;
+  height: 16px;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.gantt-label span {
+  position: absolute;
+  left: 0;
+  z-index: 1;
+  width: calc(var(--run) * 100% + (var(--run) - 1) * 1px);
+  padding: 0 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--danger);
+}
+
+table.gantt th:has(.gantt-label span) {
+  z-index: 2;
 }
 
 table.gantt th.gantt-day.today {

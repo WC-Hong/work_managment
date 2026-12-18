@@ -70,6 +70,8 @@ export interface Board {
 export interface GanttDay {
   date: string;
   off: boolean;
+  /** 放假原因：國定假日寫節日名稱，平日的自己的放假寫原因，其他為 null。 */
+  label: string | null;
 }
 
 export type GanttWork = WorkSummary;
