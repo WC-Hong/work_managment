@@ -222,7 +222,8 @@ export function Gantt() {
               </th>
               {days.map((d, i) => (
                 <th key={d.date} className={dayClass(d, now)}>
-                  <div>{dayHeader(d.date)}</div>
+                  {/* 欄寬不夠時星期換到第二行。 */}
+                  <div className="gantt-date">{dayHeader(d.date).replace("(", "\u200b(")}</div>
                   <div className="gantt-label">
                     {labels[i] && (
                       // 原因可以延伸到同一段假日的其他格子。
