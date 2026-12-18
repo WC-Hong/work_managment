@@ -48,6 +48,17 @@ pub fn gantt(state: State<AppState>, from: String) -> CmdResult<Gantt> {
     with(&state, |s| s.gantt(&from, today))
 }
 
+/// 回傳 `[start, end]`。
+#[tauri::command]
+pub fn shift_dates(
+    state: State<AppState>,
+    start: String,
+    end: String,
+    delta_days: i64,
+) -> CmdResult<(String, String)> {
+    with(&state, |s| s.shift_dates(&start, &end, delta_days))
+}
+
 #[tauri::command]
 pub fn compute_estimate(state: State<AppState>, start: String, end: String) -> CmdResult<f64> {
     with(&state, |s| s.compute_estimate(&start, &end))

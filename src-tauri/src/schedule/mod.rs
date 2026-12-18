@@ -354,6 +354,42 @@ impl Schedule {
         })
     }
 
+    /// 把 [start, end] 整段平移 `delta_days` 天，工作天數不變：新的起始日期是 `start + delta`，
+    /// 不是工作天時沿 delta 的方向找最近的工作天；新的結束日期是從新的起始日期起算的第 N 個工作天。
+    /// 原區間沒有工作天時直接平移不對齊。只計算，不存檔。
+    pub fn shift_dates(&self, start: &str, end: &str, delta_days: i64) -> Result<(String, String)> {
+        let (s, e) = validate_range(start, end)?;
+        if delta_days == 0 {
+            return Ok((start.to_string(), end.to_string()));
+        }
+        let calendar = calendar::Calendar::load_all(&self.conn)?;
+        let n = s
+            .iter_days()
+            .take_while(|d| *d <= e)
+            .filter(|d| !calendar.is_off(*d))
+            .count();
+        let delta = chrono::Duration::days(delta_days);
+        let out_of_range = || Error::Validation("日期超出範圍".into());
+        let moved = s.checked_add_signed(delta).ok_or_else(out_of_range)?;
+        if n == 0 {
+            let moved_end = e.checked_add_signed(delta).ok_or_else(out_of_range)?;
+            return Ok((moved.to_string(), moved_end.to_string()));
+        }
+        let step = chrono::Duration::days(delta_days.signum());
+        let mut new_start = moved;
+        while calendar.is_off(new_start) {
+            new_start = new_start
+                .checked_add_signed(step)
+                .ok_or_else(out_of_range)?;
+        }
+        let new_end = new_start
+            .iter_days()
+            .filter(|d| !calendar.is_off(*d))
+            .nth(n - 1)
+            .ok_or_else(out_of_range)?;
+        Ok((new_start.to_string(), new_end.to_string()))
+    }
+
     /// 所有工作，work_id 由大到小。
     pub fn list_works(&self) -> Result<Vec<WorkSummary>> {
         let mut stmt = self

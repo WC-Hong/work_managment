@@ -43,3 +43,31 @@ export function labelRun(days: { label: string | null }[], index: number): numbe
   while (index + n < days.length && days[index + n].label === days[index].label) n++;
   return n;
 }
+
+export interface EdgeDrag {
+  /** 拉的是開始日期還是結束日期。 */
+  edge: "start" | "end";
+  /** 滑鼠所在的格子，已限制在畫面內。 */
+  index: number;
+  /** 拉之前這一端所在的格子，用來判斷拖曳方向。 */
+  origin: number;
+  /** 另一端所在的格子，可以在畫面外。 */
+  other: number;
+}
+
+/**
+ * 拉色塊邊緣時這一端要落在哪一格：開始日期最多到結束日期、結束日期最少到開始日期；
+ * 落在假日時沿拖曳方向找下一個工作天，那個方向在畫面內（及另一端之前）找不到時往反方向找。
+ */
+export function snapEdge(days: { off: boolean }[], { edge, index, origin, other }: EdgeDrag): number {
+  const [lo, hi] = edge === "start" ? [0, Math.min(other, days.length - 1)] : [Math.max(other, 0), days.length - 1];
+  const target = Math.min(Math.max(index, lo), hi);
+  if (!days[target]?.off || target === origin) return target;
+  const direction = target > origin ? 1 : -1;
+  for (const step of [direction, -direction]) {
+    for (let i = target + step; i >= lo && i <= hi; i += step) {
+      if (!days[i].off) return i;
+    }
+  }
+  return target;
+}

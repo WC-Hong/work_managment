@@ -1,9 +1,44 @@
-import { CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  CSSProperties,
+  PointerEvent as ReactPointerEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { api, Gantt as GanttData, GanttDay, GanttWork } from "./api";
 import { today } from "./date";
 import { DayOffForm } from "./DayOffForm";
-import { addDays, dayHeader, daysBetween, GANTT_DAYS, labelRun, visibleLabels, windowStart } from "./ganttLayout";
+import {
+  addDays,
+  dayHeader,
+  daysBetween,
+  GANTT_DAYS,
+  labelRun,
+  snapEdge,
+  visibleLabels,
+  windowStart,
+} from "./ganttLayout";
 import { WorkForm } from "./WorkForm";
+
+/** 拉邊緣改開始日期（start）或結束日期（end），或整條平移（move）。 */
+type DragMode = "start" | "end" | "move";
+
+interface Drag {
+  work: GanttWork;
+  mode: DragMode;
+  /** 日期區的左緣與每格寬度（px）。 */
+  left: number;
+  cell: number;
+  /** 按下時滑鼠所在的格子。 */
+  grab: number;
+}
+
+interface Range {
+  startDate: string;
+  endDate: string;
+}
 
 /** 甘特圖：預設上週＋本週＋下週，可以左右捲動；每件工作畫成依目前狀態上色的色塊。 */
 export function Gantt() {
@@ -17,6 +52,10 @@ export function Gantt() {
   const [overdueIndex, setOverdueIndex] = useState<number | null>(null);
   // 跳轉後等視窗換成 `from` 的資料，再讓那一列閃一下；`n` 讓連點同一件時也會再閃。
   const [jump, setJump] = useState<{ workId: number; from: string; n: number } | null>(null);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  // 拖曳中（以及放開後存檔完成前）色塊顯示的日期。
+  const [preview, setPreview] = useState<(Range & { workId: number }) | null>(null);
+  const headRow = useRef<HTMLTableRowElement>(null);
   // 連續換範圍時只採用最後一次查詢的結果。
   const latest = useRef(0);
 
@@ -48,13 +87,101 @@ export function Gantt() {
   }
 
   const days = data?.days ?? [];
+
+  function beginDrag(e: ReactPointerEvent, work: GanttWork, mode: DragMode) {
+    const cells = headRow.current?.querySelectorAll("th.gantt-day");
+    if (e.button !== 0 || !cells?.length) return;
+    e.preventDefault();
+    e.stopPropagation();
+    // 滑鼠移出視窗後放開也收得到 pointerup。
+    (e.target as Element).setPointerCapture(e.pointerId);
+    const left = cells[0].getBoundingClientRect().left;
+    const cell = (cells[cells.length - 1].getBoundingClientRect().right - left) / cells.length;
+    const grab = Math.min(Math.max(Math.floor((e.clientX - left) / cell), 0), GANTT_DAYS - 1);
+    setDrag({ work, mode, left, cell, grab });
+    setPreview({ workId: work.workId, startDate: work.startDate, endDate: work.endDate });
+  }
+
+  // 拖曳中游標限制在 21 天的畫面內，不會自動捲動；放開時才存檔。
+  useEffect(() => {
+    if (!drag) return;
+    const { work: w, mode, left, cell, grab } = drag;
+    const original: Range = { startDate: w.startDate, endDate: w.endDate };
+    const indexAt = (x: number) => Math.min(Math.max(Math.floor((x - left) / cell), 0), days.length - 1);
+    let delta = 0;
+    let edgeRange = original;
+    let moveRequest = 0;
+
+    const show = (r: Range) => setPreview({ workId: w.workId, ...r });
+
+    function resize(index: number): Range {
+      const startIndex = daysBetween(from, w.startDate);
+      const endIndex = daysBetween(from, w.endDate);
+      if (mode === "start") {
+        const i = snapEdge(days, { edge: "start", index, origin: startIndex, other: endIndex });
+        return { ...original, startDate: addDays(from, i) };
+      }
+      const i = snapEdge(days, { edge: "end", index, origin: endIndex, other: startIndex });
+      return { ...original, endDate: addDays(from, i) };
+    }
+
+    function onMove(e: PointerEvent) {
+      const index = indexAt(e.clientX);
+      if (mode !== "move") {
+        edgeRange = resize(index);
+        show(edgeRange);
+        return;
+      }
+      if (index - grab === delta) return;
+      delta = index - grab;
+      const request = ++moveRequest;
+      if (delta === 0) return show(original);
+      api
+        .shiftDates(w.startDate, w.endDate, delta)
+        .then(([startDate, endDate]) => request === moveRequest && show({ startDate, endDate }))
+        .catch(() => {});
+    }
+
+    async function onUp() {
+      setDrag(null);
+      moveRequest++;
+      try {
+        let next = edgeRange;
+        let estimateHours = w.estimateHours;
+        if (mode === "move") {
+          if (delta === 0) return;
+          const [startDate, endDate] = await api.shiftDates(w.startDate, w.endDate, delta);
+          next = { startDate, endDate };
+        }
+        if (next.startDate === w.startDate && next.endDate === w.endDate) return;
+        show(next);
+        // 拉邊緣依 ADR 0001 重算預估工時；平移保留原本（可能手動調整過）的值。
+        if (mode !== "move") estimateHours = await api.computeEstimate(next.startDate, next.endDate);
+        await api.patchWork(w.workId, { field: "dates", value: { ...next, estimateHours } });
+      } catch (err) {
+        setError(String(err));
+      } finally {
+        // 失敗時重新取得的資料就是原本的日期，色塊回到原位。
+        await refresh();
+        setPreview(null);
+      }
+    }
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+  }, [drag, days, from, refresh]);
+
   const labels = visibleLabels(days);
   const now = today();
   const offset = daysBetween(from, now);
   const showsToday = offset >= 0 && offset < GANTT_DAYS;
 
   return (
-    <div className="gantt-view">
+    <div className={`gantt-view${drag ? ` dragging-${drag.mode}` : ""}`}>
       <div className="toolbar">
         <span className="spacer" />
         {!showsToday && <button onClick={() => setFrom(windowStart(today()))}>回到當前日期</button>}
@@ -80,7 +207,7 @@ export function Gantt() {
             ))}
           </colgroup>
           <thead>
-            <tr>
+            <tr ref={headRow}>
               <th className="gantt-name">
                 工作名稱
                 {overdue.length > 0 && (
@@ -109,8 +236,10 @@ export function Gantt() {
               <GanttRow
                 key={w.workId}
                 work={w}
+                range={preview?.workId === w.workId ? preview : w}
                 days={days}
                 now={now}
+                onDragStart={(e, mode) => beginDrag(e, w, mode)}
                 flash={jump?.workId === w.workId && days[0]?.date === jump.from ? jump.n : 0}
                 onFlashed={() => setJump(null)}
                 onOpen={() => setEditingId(w.workId)}
@@ -145,18 +274,26 @@ function dayClass(d: GanttDay, now: string): string {
   return `gantt-day${d.off ? " off" : ""}${d.date === now ? " today" : ""}`;
 }
 
-/** 工作區間內不放假的格子塗上目前狀態的顏色；進度只寫在畫面上第一個塗色的格子。 */
+/**
+ * 工作區間內不放假的格子塗上目前狀態的顏色；進度只寫在畫面上第一個塗色的格子。
+ * 拉開始日期格的左緣或結束日期格的右緣改日期，拉中間的色塊整條平移。
+ */
 function GanttRow({
   work: w,
+  range,
   days,
   now,
+  onDragStart,
   flash,
   onFlashed,
   onOpen,
 }: {
   work: GanttWork;
+  /** 色塊的日期；拖曳中是預覽的日期。 */
+  range: Range;
   days: GanttDay[];
   now: string;
+  onDragStart: (e: ReactPointerEvent, mode: DragMode) => void;
   /** 不是 0 時捲到這一列並短暫閃一下強調色。 */
   flash: number;
   onFlashed: () => void;
@@ -176,7 +313,7 @@ function GanttRow({
     // onFlashed 每次 render 都是新的函式，只在 flash 改變時閃。
   }, [flash]);
 
-  const painted = days.map((d) => !d.off && w.startDate <= d.date && d.date <= w.endDate);
+  const painted = days.map((d) => !d.off && range.startDate <= d.date && d.date <= range.endDate);
   const first = painted.indexOf(true);
   return (
     <tr ref={ref}>
@@ -184,8 +321,22 @@ function GanttRow({
         {w.name}
       </td>
       {days.map((d, i) => (
-        <td key={d.date} className={dayClass(d, now)}>
-          {painted[i] && <div className={`gantt-bar status-${w.status}${w.overdue ? " overdue" : ""}`}>{i === first && `${w.progress}%`}</div>}
+        <td
+          key={d.date}
+          className={dayClass(d, now)}
+          onPointerDown={painted[i] ? (e) => onDragStart(e, "move") : undefined}
+        >
+          {painted[i] && (
+            <div className={`gantt-bar status-${w.status}${w.overdue ? " overdue" : ""}`}>
+              {i === first && `${w.progress}%`}
+            </div>
+          )}
+          {d.date === range.startDate && (
+            <span className="gantt-handle start" onPointerDown={(e) => onDragStart(e, "start")} />
+          )}
+          {d.date === range.endDate && (
+            <span className="gantt-handle end" onPointerDown={(e) => onDragStart(e, "end")} />
+          )}
         </td>
       ))}
     </tr>

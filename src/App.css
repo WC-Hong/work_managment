@@ -731,6 +731,41 @@ table.gantt thead .gantt-day.today {
 .gantt-bar.status-2 { background: var(--status-done); }
 .gantt-bar.overdue { background: var(--overdue); }
 
+table.gantt tbody .gantt-day {
+  position: relative;
+}
+
+.gantt-bar {
+  cursor: move;
+}
+
+/* 拉色塊的左右邊緣改起訖日期。 */
+.gantt-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 8px;
+  cursor: ew-resize;
+}
+
+.gantt-handle.start { left: -1px; }
+.gantt-handle.end { right: -1px; }
+
+.gantt-view.dragging-move,
+.gantt-view.dragging-move * {
+  cursor: move !important;
+  user-select: none;
+}
+
+.gantt-view.dragging-start,
+.gantt-view.dragging-start *,
+.gantt-view.dragging-end,
+.gantt-view.dragging-end * {
+  cursor: ew-resize !important;
+  user-select: none;
+}
+
 /* 超時工作的數量；點擊依序跳到每一件。 */
 .overdue-badge {
   min-width: 22px;

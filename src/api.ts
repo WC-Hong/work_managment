@@ -129,6 +129,9 @@ export const api = {
   searchWorks: (query: SearchQuery) => invoke<WorkSummary[]>("search_works", { query }),
   board: () => invoke<Board>("board"),
   gantt: (from: string) => invoke<Gantt>("gantt", { from }),
+  /** 整段平移，工作天數不變，回傳 [start, end]。 */
+  shiftDates: (start: string, end: string, deltaDays: number) =>
+    invoke<[string, string]>("shift_dates", { start, end, deltaDays }),
   computeEstimate: (start: string, end: string) => invoke<number>("compute_estimate", { start, end }),
   getWork: (workId: number) => invoke<WorkDetail>("get_work", { workId }),
   createWork: (input: WorkInput) => invoke<number>("create_work", { input }),

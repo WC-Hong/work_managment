@@ -87,6 +87,13 @@ impl Calendar {
         Ok(Self { offs })
     }
 
+    /// 載入所有放假。資料庫以 YYYY-MM-DD 字串比較，所以範圍限定在四位數的年份內。
+    pub fn load_all(conn: &Connection) -> rusqlite::Result<Self> {
+        let first = NaiveDate::from_ymd_opt(1, 1, 1).unwrap();
+        let last = NaiveDate::from_ymd_opt(9999, 12, 31).unwrap();
+        Self::load(conn, first, last)
+    }
+
     fn covering(&self, d: NaiveDate) -> impl Iterator<Item = &Off> {
         self.offs.iter().filter(move |o| o.start <= d && d <= o.end)
     }
