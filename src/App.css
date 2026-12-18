@@ -646,6 +646,24 @@ table.gantt th.gantt-name {
   font-weight: 600;
 }
 
+table.gantt tfoot td {
+  position: sticky;
+  bottom: 0;
+  height: auto;
+  border-bottom: none;
+  border-left: none;
+  background: var(--surface-2);
+}
+
+.gantt-hscroll {
+  overflow-x: scroll;
+  overflow-y: hidden;
+}
+
+.gantt-hscroll > div {
+  height: 1px;
+}
+
 table.gantt td.empty {
   padding: 40px 12px;
   text-align: center;

@@ -1,11 +1,11 @@
-import { CSSProperties, useCallback, useEffect, useRef, useState } from "react";
+import { CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, Gantt as GanttData, GanttDay, GanttWork } from "./api";
 import { today } from "./date";
-import { dayHeader, labelRun, visibleLabels, windowStart } from "./ganttLayout";
+import { addDays, dayHeader, daysBetween, GANTT_DAYS, labelRun, visibleLabels, windowStart } from "./ganttLayout";
 
-/** 甘特圖：上週＋本週＋下週，每件工作畫成依目前狀態上色的色塊。 */
+/** 甘特圖：預設上週＋本週＋下週，可以左右捲動；每件工作畫成依目前狀態上色的色塊。 */
 export function Gantt() {
-  const [from] = useState(() => windowStart(today()));
+  const [from, setFrom] = useState(() => windowStart(today()));
   const [data, setData] = useState<GanttData | null>(null);
   const [error, setError] = useState<string | null>(null);
   // 連續換範圍時只採用最後一次查詢的結果。
@@ -28,9 +28,15 @@ export function Gantt() {
   const days = data?.days ?? [];
   const labels = visibleLabels(days);
   const now = today();
+  const offset = daysBetween(from, now);
+  const showsToday = offset >= 0 && offset < GANTT_DAYS;
 
   return (
     <div className="gantt-view">
+      <div className="toolbar">
+        <span className="spacer" />
+        {!showsToday && <button onClick={() => setFrom(windowStart(today()))}>回到當前日期</button>}
+      </div>
       {error && (
         <p className="field-error">
           {error}{" "}
@@ -75,6 +81,14 @@ export function Gantt() {
               </tr>
             )}
           </tbody>
+          <tfoot>
+            <tr>
+              <td className="gantt-name" />
+              <td colSpan={GANTT_DAYS}>
+                <DayScrollbar from={from} onChange={setFrom} />
+              </td>
+            </tr>
+          </tfoot>
         </table>
       </div>
     </div>
@@ -100,5 +114,55 @@ function GanttRow({ work: w, days, now }: { work: GanttWork; days: GanttDay[]; n
         </td>
       ))}
     </tr>
+  );
+}
+
+/** 捲軸兩側各保留的天數。放開捲軸後會移回中間，所以實際上沒有上下限。 */
+const SCROLL_RANGE_DAYS = 365;
+
+/**
+ * 日期區底下的左右捲軸，每捲動一格寬度移動一天，日期沒有上下限。
+ * 原生捲軸的範圍有限：捲動停下來時，以目前的日期當新的基準，並把捲軸移回中間。
+ */
+function DayScrollbar({ from, onChange }: { from: string; onChange: (from: string) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [cell, setCell] = useState(0);
+  // 捲軸在中間時對應的日期，以及目前捲軸位置對應的日期。
+  const anchor = useRef(from);
+  const current = useRef(from);
+  const center = SCROLL_RANGE_DAYS * cell;
+
+  useEffect(() => {
+    const el = ref.current!;
+    const observer = new ResizeObserver(() => setCell(el.clientWidth / GANTT_DAYS));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const recenter = useCallback(() => {
+    anchor.current = current.current;
+    if (ref.current) ref.current.scrollLeft = center;
+  }, [center]);
+
+  useLayoutEffect(recenter, [recenter]);
+
+  // 從外面改變範圍（回到當前日期、跳到超時工作）時，以新的日期為基準。
+  useLayoutEffect(() => {
+    if (from === current.current) return;
+    current.current = from;
+    recenter();
+  }, [from, recenter]);
+
+  function scroll() {
+    const el = ref.current;
+    if (!el || cell === 0) return;
+    current.current = addDays(anchor.current, Math.round((el.scrollLeft - center) / cell));
+    if (current.current !== from) onChange(current.current);
+  }
+
+  return (
+    <div className="gantt-hscroll" ref={ref} onScroll={scroll} onScrollEnd={recenter}>
+      <div style={{ width: `calc(100% + ${2 * center}px)` }} />
+    </div>
   );
 }
