@@ -223,6 +223,8 @@ pub struct Gantt {
     pub days: Vec<GanttDay>,
     /// 依起始日期、緊急程度、名稱排序，不分目前狀態。
     pub works: Vec<GanttWork>,
+    /// 全部超時的工作（包含視窗外的），依結束日期由近到遠、再依 work_id 排序。
+    pub overdue: Vec<OverdueWork>,
 }
 
 /// 甘特圖的一天。`off` 為 true 時是週末或被放假涵蓋。
@@ -241,4 +243,13 @@ pub struct GanttDay {
 pub struct GanttWork {
     #[serde(flatten)]
     pub summary: WorkSummary,
+    pub overdue: bool,
+}
+
+/// 一件超時的工作：目前狀態不是 Done，而且結束日期早於今天。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OverdueWork {
+    pub work_id: i64,
+    pub end_date: String,
 }

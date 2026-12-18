@@ -195,3 +195,56 @@ fn leave_from_thursday_to_monday_across_a_friday_holiday() {
         [Some("請假"), Some("勞動節"), None, None, Some("請假")]
     );
 }
+
+fn overdue_on(f: &Fixture, id: i64, today: &str) -> bool {
+    let g = f.schedule.gantt(FROM, date(today)).unwrap();
+    g.works
+        .iter()
+        .find(|w| w.summary.work_id == id)
+        .unwrap()
+        .overdue
+}
+
+#[test]
+fn work_is_overdue_only_after_its_end_date() {
+    let f = open();
+    let id = add(&f, "A", "2026-01-05", "2026-01-09");
+    assert!(!overdue_on(&f, id, "2026-01-09"));
+    assert!(overdue_on(&f, id, "2026-01-10"));
+}
+
+#[test]
+fn done_work_is_never_overdue() {
+    let f = open();
+    let mut w = work("A", "2026-01-05", "2026-01-09");
+    w.status = Status::Done;
+    let id = f.schedule.create_work(w).unwrap();
+    assert!(!overdue_on(&f, id, "2026-01-20"));
+    let g = f.schedule.gantt(FROM, date("2026-01-20")).unwrap();
+    assert!(g.overdue.is_empty());
+}
+
+#[test]
+fn overdue_list_includes_works_outside_the_window_nearest_first() {
+    let f = open();
+    let outside = add(&f, "outside", "2025-11-01", "2025-11-30");
+    let b = add(&f, "b", "2026-01-05", "2026-01-09");
+    let a = add(&f, "a", "2026-01-05", "2026-01-09");
+    let latest = add(&f, "latest", "2026-01-05", "2026-01-12");
+    add(&f, "not yet", "2026-01-05", "2026-01-20");
+    let g = f.schedule.gantt(FROM, date("2026-01-15")).unwrap();
+    let list: Vec<(i64, &str)> = g
+        .overdue
+        .iter()
+        .map(|o| (o.work_id, o.end_date.as_str()))
+        .collect();
+    assert_eq!(
+        list,
+        [
+            (latest, "2026-01-12"),
+            (b, "2026-01-09"),
+            (a, "2026-01-09"),
+            (outside, "2025-11-30"),
+        ]
+    );
+}

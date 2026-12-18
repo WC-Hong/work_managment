@@ -74,12 +74,20 @@ export interface GanttDay {
   label: string | null;
 }
 
-export type GanttWork = WorkSummary;
+/** `overdue`：目前狀態不是 Done，而且結束日期早於今天。 */
+export type GanttWork = WorkSummary & { overdue: boolean };
+
+export interface OverdueWork {
+  workId: number;
+  endDate: string;
+}
 
 /** 甘特圖：視窗內的每一天，以及跟視窗重疊的所有工作（已依起始日期、緊急程度、名稱排序）。 */
 export interface Gantt {
   days: GanttDay[];
   works: GanttWork[];
+  /** 全部超時的工作（包含視窗外的），依結束日期由近到遠排序。 */
+  overdue: OverdueWork[];
 }
 
 export interface WorkItem {

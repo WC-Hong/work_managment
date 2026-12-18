@@ -13,6 +13,10 @@ export function Gantt() {
   const [creating, setCreating] = useState(false);
   const [addingDayOff, setAddingDayOff] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
+  // 點紅色圓圈時跳到的超時工作在清單中的位置；null 表示還沒點過。
+  const [overdueIndex, setOverdueIndex] = useState<number | null>(null);
+  // 跳轉後等視窗換成 `from` 的資料，再讓那一列閃一下；`n` 讓連點同一件時也會再閃。
+  const [jump, setJump] = useState<{ workId: number; from: string; n: number } | null>(null);
   // 連續換範圍時只採用最後一次查詢的結果。
   const latest = useRef(0);
 
@@ -29,6 +33,19 @@ export function Gantt() {
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  const overdue = data?.overdue ?? [];
+  const overdueKey = JSON.stringify(overdue);
+  useEffect(() => setOverdueIndex(null), [overdueKey]);
+
+  function nextOverdue() {
+    const index = overdueIndex === null ? 0 : (overdueIndex + 1) % overdue.length;
+    const target = overdue[index];
+    const nextFrom = windowStart(target.endDate);
+    setOverdueIndex(index);
+    setFrom(nextFrom);
+    setJump((j) => ({ workId: target.workId, from: nextFrom, n: (j?.n ?? 0) + 1 }));
+  }
 
   const days = data?.days ?? [];
   const labels = visibleLabels(days);
@@ -64,7 +81,14 @@ export function Gantt() {
           </colgroup>
           <thead>
             <tr>
-              <th className="gantt-name">工作名稱</th>
+              <th className="gantt-name">
+                工作名稱
+                {overdue.length > 0 && (
+                  <button className="overdue-badge" title="超時工作，點擊依序跳到每一件" onClick={nextOverdue}>
+                    {overdue.length}
+                  </button>
+                )}
+              </th>
               {days.map((d, i) => (
                 <th key={d.date} className={dayClass(d, now)}>
                   <div>{dayHeader(d.date)}</div>
@@ -82,7 +106,15 @@ export function Gantt() {
           </thead>
           <tbody>
             {data?.works.map((w) => (
-              <GanttRow key={w.workId} work={w} days={days} now={now} onOpen={() => setEditingId(w.workId)} />
+              <GanttRow
+                key={w.workId}
+                work={w}
+                days={days}
+                now={now}
+                flash={jump?.workId === w.workId && days[0]?.date === jump.from ? jump.n : 0}
+                onFlashed={() => setJump(null)}
+                onOpen={() => setEditingId(w.workId)}
+              />
             ))}
             {data?.works.length === 0 && (
               <tr>
@@ -118,23 +150,42 @@ function GanttRow({
   work: w,
   days,
   now,
+  flash,
+  onFlashed,
   onOpen,
 }: {
   work: GanttWork;
   days: GanttDay[];
   now: string;
+  /** 不是 0 時捲到這一列並短暫閃一下強調色。 */
+  flash: number;
+  onFlashed: () => void;
   onOpen: () => void;
 }) {
+  const ref = useRef<HTMLTableRowElement>(null);
+  useEffect(() => {
+    const row = ref.current;
+    if (!flash || !row) return;
+    row.scrollIntoView({ block: "nearest" });
+    const animation = row.animate(
+      [{ backgroundColor: "transparent" }, { backgroundColor: "var(--accent-soft)" }, { backgroundColor: "transparent" }],
+      { duration: 500, iterations: 2 },
+    );
+    animation.onfinish = onFlashed;
+    return () => animation.cancel();
+    // onFlashed 每次 render 都是新的函式，只在 flash 改變時閃。
+  }, [flash]);
+
   const painted = days.map((d) => !d.off && w.startDate <= d.date && d.date <= w.endDate);
   const first = painted.indexOf(true);
   return (
-    <tr>
+    <tr ref={ref}>
       <td className="gantt-name editable" title={`${w.name}（點擊開啟修改視窗）`} onClick={onOpen}>
         {w.name}
       </td>
       {days.map((d, i) => (
         <td key={d.date} className={dayClass(d, now)}>
-          {painted[i] && <div className={`gantt-bar status-${w.status}`}>{i === first && `${w.progress}%`}</div>}
+          {painted[i] && <div className={`gantt-bar status-${w.status}${w.overdue ? " overdue" : ""}`}>{i === first && `${w.progress}%`}</div>}
         </td>
       ))}
     </tr>

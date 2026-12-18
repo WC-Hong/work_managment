@@ -305,8 +305,9 @@ impl Schedule {
         Ok(board)
     }
 
-    /// 從 `from` 起 [`GANTT_DAYS`] 天的甘特圖：每天是否放假與放假原因，以及跟這段日期重疊的所有工作（不分目前狀態）。
-    pub fn gantt(&self, from: &str, _today: NaiveDate) -> Result<Gantt> {
+    /// 從 `from` 起 [`GANTT_DAYS`] 天的甘特圖：每天是否放假與放假原因、跟這段日期重疊的所有工作（不分目前狀態），
+    /// 以及在 `today` 時全部超時的工作。
+    pub fn gantt(&self, from: &str, today: NaiveDate) -> Result<Gantt> {
         let from = parse_date(from)?;
         let last = from + chrono::Days::new(GANTT_DAYS - 1);
         let calendar = calendar::Calendar::load(&self.conn, from, last)?;
@@ -324,11 +325,33 @@ impl Schedule {
             "{SUMMARY_SELECT} WHERE start_date <= ?2 AND end_date >= ?1
              ORDER BY start_date, urgency, name, work_id"
         ))?;
+        let today = today.to_string();
         let works = stmt
             .query_map([from.to_string(), last.to_string()], summary_from_row)?
-            .map(|w| w.map(|summary| GanttWork { summary }))
+            .map(|w| {
+                w.map(|summary| GanttWork {
+                    overdue: summary.status != Status::Done && summary.end_date < today,
+                    summary,
+                })
+            })
             .collect::<rusqlite::Result<_>>()?;
-        Ok(Gantt { days, works })
+        let mut stmt = self.conn.prepare(
+            "SELECT work_id, end_date FROM work WHERE status != 2 AND end_date < ?1
+             ORDER BY end_date DESC, work_id",
+        )?;
+        let overdue = stmt
+            .query_map([today], |r| {
+                Ok(OverdueWork {
+                    work_id: r.get(0)?,
+                    end_date: r.get(1)?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(Gantt {
+            days,
+            works,
+            overdue,
+        })
     }
 
     /// 所有工作，work_id 由大到小。
