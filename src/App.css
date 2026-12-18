@@ -689,6 +689,12 @@ table.gantt .gantt-day.off {
   background-image: repeating-linear-gradient(-45deg, transparent 0 5px, var(--off-stripe) 5px 6px);
 }
 
+/* 標題列的假日改用淡紅色底，跟放假原因的紅字同一色系，和底下的斜線區分。 */
+table.gantt th.gantt-day.off {
+  background-image: none;
+  background-color: var(--danger-soft);
+}
+
 /* 放假原因寫在日期底下；同一段假日只寫在最左格，文字延伸到整段。 */
 .gantt-label {
   position: relative;
