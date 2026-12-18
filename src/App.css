@@ -603,14 +603,15 @@ table.gantt {
   border-collapse: separate;
   border-spacing: 0;
   table-layout: fixed;
+  font-size: 16px;
 }
 
 table.gantt .gantt-name-col {
-  width: 200px;
+  width: 240px;
 }
 
 table.gantt td {
-  height: 34px;
+  height: 42px;
 }
 
 table.gantt th,
@@ -627,7 +628,7 @@ table.gantt th {
   padding: 4px 0 2px;
   background: var(--surface-2);
   color: var(--muted);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 500;
   text-align: center;
   white-space: nowrap;
@@ -644,7 +645,7 @@ table.gantt .gantt-name {
 }
 
 table.gantt th.gantt-name {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
 }
 
@@ -686,9 +687,9 @@ table.gantt .gantt-day.off {
 /* 放假原因寫在日期底下；同一段假日只寫在最左格，文字延伸到整段。 */
 .gantt-label {
   position: relative;
-  height: 16px;
-  font-size: 11px;
-  line-height: 16px;
+  height: 18px;
+  font-size: 13px;
+  line-height: 18px;
 }
 
 .gantt-label span {
@@ -721,12 +722,12 @@ table.gantt thead .gantt-day.today {
 
 /* 色塊顏色跟工作清單、工作板的目前狀態一樣；相鄰的格子接成一條。 */
 .gantt-bar {
-  height: 22px;
+  height: 28px;
   margin: 0 -1px;
   padding: 0 6px;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
-  line-height: 22px;
+  line-height: 28px;
   white-space: nowrap;
   overflow: visible;
   font-variant-numeric: tabular-nums;
@@ -781,9 +782,9 @@ table.gantt tbody .gantt-day {
   border-radius: 999px;
   background: var(--danger);
   color: #fff;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
-  line-height: 22px;
+  line-height: 24px;
   font-variant-numeric: tabular-nums;
 }
 
