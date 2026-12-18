@@ -657,7 +657,13 @@ table.gantt tfoot td {
   background: var(--surface-2);
 }
 
+.gantt-hscroll-row {
+  display: flex;
+  align-items: center;
+}
+
 .gantt-hscroll {
+  flex: 1;
   overflow-x: scroll;
   overflow-y: hidden;
 }

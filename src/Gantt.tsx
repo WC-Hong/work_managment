@@ -33,6 +33,9 @@ interface Drag {
   cell: number;
   /** 按下時滑鼠所在的格子。 */
   grab: number;
+  /** 按下時的視窗；拖曳中資料重新整理也不影響計算。 */
+  from: string;
+  days: GanttDay[];
 }
 
 interface Range {
@@ -93,19 +96,19 @@ export function Gantt() {
     if (e.button !== 0 || !cells?.length) return;
     e.preventDefault();
     e.stopPropagation();
-    // 滑鼠移出視窗後放開也收得到 pointerup。
-    (e.target as Element).setPointerCapture(e.pointerId);
+    // 滑鼠移出視窗後放開也收得到 pointerup。捕捉在整列上，格子隨預覽重新產生也不會遺失。
+    (e.currentTarget as Element).closest("tr")?.setPointerCapture(e.pointerId);
     const left = cells[0].getBoundingClientRect().left;
     const cell = (cells[cells.length - 1].getBoundingClientRect().right - left) / cells.length;
     const grab = Math.min(Math.max(Math.floor((e.clientX - left) / cell), 0), GANTT_DAYS - 1);
-    setDrag({ work, mode, left, cell, grab });
+    setDrag({ work, mode, left, cell, grab, from, days });
     setPreview({ workId: work.workId, startDate: work.startDate, endDate: work.endDate });
   }
 
   // 拖曳中游標限制在 21 天的畫面內，不會自動捲動；放開時才存檔。
   useEffect(() => {
     if (!drag) return;
-    const { work: w, mode, left, cell, grab } = drag;
+    const { work: w, mode, left, cell, grab, from, days } = drag;
     const original: Range = { startDate: w.startDate, endDate: w.endDate };
     const indexAt = (x: number) => Math.min(Math.max(Math.floor((x - left) / cell), 0), days.length - 1);
     let delta = 0;
@@ -173,7 +176,8 @@ export function Gantt() {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
     };
-  }, [drag, days, from, refresh]);
+    // 只在開始拖曳時訂閱；視窗與資料在按下時記在 drag 裡，refresh 也只隨 from 改變。
+  }, [drag]);
 
   const labels = visibleLabels(days);
   const now = today();
@@ -387,8 +391,16 @@ function DayScrollbar({ from, onChange }: { from: string; onChange: (from: strin
   }
 
   return (
-    <div className="gantt-hscroll" ref={ref} onScroll={scroll} onScrollEnd={recenter}>
-      <div style={{ width: `calc(100% + ${2 * center}px)` }} />
+    <div className="gantt-hscroll-row">
+      <button type="button" className="link" title="往前一天" onClick={() => onChange(addDays(from, -1))}>
+        ‹
+      </button>
+      <div className="gantt-hscroll" ref={ref} onScroll={scroll} onScrollEnd={recenter}>
+        <div style={{ width: `calc(100% + ${2 * center}px)` }} />
+      </div>
+      <button type="button" className="link" title="往後一天" onClick={() => onChange(addDays(from, 1))}>
+        ›
+      </button>
     </div>
   );
 }
