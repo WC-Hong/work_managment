@@ -9,7 +9,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use crate::public_holidays::{self, PublicHolidaySource};
 
 use crate::schedule::{
-    Board, DayOffInput, Schedule, SearchQuery, WorkDetail, WorkInput, WorkPatch, WorkSummary,
+    Board, DayOffInput, Gantt, Schedule, SearchQuery, WorkDetail, WorkInput, WorkPatch, WorkSummary,
 };
 
 pub struct AppState(pub Mutex<Schedule>);
@@ -39,6 +39,13 @@ pub fn search_works(state: State<AppState>, query: SearchQuery) -> CmdResult<Vec
 pub fn board(state: State<AppState>) -> CmdResult<Board> {
     let today = chrono::Local::now().date_naive();
     with(&state, |s| s.board(today))
+}
+
+/// `from` 是甘特圖視窗的第一天（YYYY-MM-DD）。
+#[tauri::command]
+pub fn gantt(state: State<AppState>, from: String) -> CmdResult<Gantt> {
+    let today = chrono::Local::now().date_naive();
+    with(&state, |s| s.gantt(&from, today))
 }
 
 #[tauri::command]

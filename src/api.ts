@@ -66,6 +66,20 @@ export interface Board {
   done: WorkSummary[];
 }
 
+/** 甘特圖的一天。`off` 為 true 時是週末或被放假涵蓋。 */
+export interface GanttDay {
+  date: string;
+  off: boolean;
+}
+
+export type GanttWork = WorkSummary;
+
+/** 甘特圖：視窗內的每一天，以及跟視窗重疊的所有工作（已依起始日期、緊急程度、名稱排序）。 */
+export interface Gantt {
+  days: GanttDay[];
+  works: GanttWork[];
+}
+
 export interface WorkItem {
   itemId: number;
   content: string;
@@ -104,6 +118,7 @@ export const api = {
   listWorks: () => invoke<WorkSummary[]>("list_works"),
   searchWorks: (query: SearchQuery) => invoke<WorkSummary[]>("search_works", { query }),
   board: () => invoke<Board>("board"),
+  gantt: (from: string) => invoke<Gantt>("gantt", { from }),
   computeEstimate: (start: string, end: string) => invoke<number>("compute_estimate", { start, end }),
   getWork: (workId: number) => invoke<WorkDetail>("get_work", { workId }),
   createWork: (input: WorkInput) => invoke<number>("create_work", { input }),

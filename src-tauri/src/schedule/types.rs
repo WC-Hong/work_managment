@@ -215,3 +215,28 @@ pub struct DayOff {
     pub reason: String,
     pub read_only: bool,
 }
+
+/// 甘特圖：從某天起連續的日子，以及跟這段日期重疊的工作。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Gantt {
+    pub days: Vec<GanttDay>,
+    /// 依起始日期、緊急程度、名稱排序，不分目前狀態。
+    pub works: Vec<GanttWork>,
+}
+
+/// 甘特圖的一天。`off` 為 true 時是週末或被放假涵蓋。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GanttDay {
+    pub date: String,
+    pub off: bool,
+}
+
+/// 甘特圖的一列。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GanttWork {
+    #[serde(flatten)]
+    pub summary: WorkSummary,
+}

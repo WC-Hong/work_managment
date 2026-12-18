@@ -50,6 +50,8 @@ const NAME_MAX: usize = 50;
 const NOTE_MAX: usize = 255;
 /// 完成後在工作板 Done 群組顯示的天數。
 const DONE_VISIBLE_DAYS: u64 = 14;
+/// 甘特圖一次顯示的天數（三週）。
+const GANTT_DAYS: u64 = 21;
 
 impl Schedule {
     /// 開啟（必要時建立）位於 `path` 的資料庫。
@@ -301,6 +303,31 @@ impl Schedule {
             }
         }
         Ok(board)
+    }
+
+    /// 從 `from` 起 [`GANTT_DAYS`] 天的甘特圖：每天是否放假，以及跟這段日期重疊的所有工作（不分目前狀態）。
+    pub fn gantt(&self, from: &str, _today: NaiveDate) -> Result<Gantt> {
+        let from = parse_date(from)?;
+        let last = from + chrono::Days::new(GANTT_DAYS - 1);
+        let calendar = calendar::Calendar::load(&self.conn, from, last)?;
+        let days = from
+            .iter_days()
+            .take(GANTT_DAYS as usize)
+            .map(|d| GanttDay {
+                date: d.to_string(),
+                off: calendar.is_off(d),
+            })
+            .collect();
+        // urgency 以 0 = urgent 儲存，由小到大就是由急到緩。
+        let mut stmt = self.conn.prepare(&format!(
+            "{SUMMARY_SELECT} WHERE start_date <= ?2 AND end_date >= ?1
+             ORDER BY start_date, urgency, name, work_id"
+        ))?;
+        let works = stmt
+            .query_map([from.to_string(), last.to_string()], summary_from_row)?
+            .map(|w| w.map(|summary| GanttWork { summary }))
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(Gantt { days, works })
     }
 
     /// 所有工作，work_id 由大到小。
