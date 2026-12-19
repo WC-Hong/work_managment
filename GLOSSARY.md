@@ -68,9 +68,15 @@ _Avoid_: Ticket, tile
 
 **甘特圖 (Gantt)**:
 The view that lays out, on a three-week calendar, every Work whose date range overlaps those weeks, regardless of Status.
-_Avoid_: Timeline, schedule, calendar view
+_Avoid_: Timeline, schedule
 
 ### Calendar
+
+**日曆 (Calendar)**:
+The view that lays out, on a six-week month grid starting on Sunday, every Work and Day Off falling in those weeks.
+_Avoid_: Month view, 月曆
+
+### Days
 
 **放假 (Day Off)**:
 A whole-day, inclusive date range on which no work is done, recorded so it is excluded from Estimates.
@@ -79,6 +85,10 @@ _Avoid_: Holiday (alone), leave, vacation
 **國定假日 (Public Holiday)**:
 A read-only Day Off declared by the government, downloaded rather than entered by the user; its reason is the holiday's name.
 _Avoid_: National holiday, statutory holiday
+
+**自訂放假 (Personal Day Off)**:
+A Day Off entered by the user, who may edit or delete it; any Day Off that is not a Public Holiday.
+_Avoid_: 私人假日, leave
 
 **休假日 (Weekend)**:
 Saturday or Sunday.
