@@ -1,0 +1,97 @@
+import { invoke } from "@tauri-apps/api/core";
+
+export type Urgency = 0 | 1 | 2 | 3;
+export type Status = 0 | 1 | 2;
+
+export const URGENCY_LABELS: Record<Urgency, string> = {
+  0: "urgent",
+  1: "high",
+  2: "normal",
+  3: "low",
+};
+
+export const STATUS_LABELS: Record<Status, string> = {
+  0: "TODO",
+  1: "In Process",
+  2: "Done",
+};
+
+export interface WorkItemInput {
+  content: string;
+  done: boolean;
+  children: WorkItemInput[];
+}
+
+export interface WorkInput {
+  name: string;
+  startDate: string;
+  endDate: string;
+  urgency: Urgency;
+  status: Status;
+  /** 日期改變時由前端重新計算（computeEstimate），使用者可以再手動修改。 */
+  estimateHours: number;
+  progress: number;
+  note: string | null;
+  items: WorkItemInput[];
+}
+
+export interface WorkSummary {
+  workId: number;
+  name: string;
+  startDate: string;
+  endDate: string;
+  urgency: Urgency;
+  status: Status;
+  estimateHours: number;
+  progress: number;
+  note: string | null;
+}
+
+export interface WorkItem {
+  itemId: number;
+  content: string;
+  done: boolean;
+  children: WorkItem[];
+}
+
+export interface WorkDetail extends WorkSummary {
+  items: WorkItem[];
+}
+
+export type WorkPatch =
+  | { field: "dates"; value: { startDate: string; endDate: string; estimateHours: number } }
+  | { field: "urgency"; value: Urgency }
+  | { field: "status"; value: Status }
+  | { field: "estimate"; value: number };
+
+export interface SearchQuery {
+  name: string;
+  content: string;
+  note: string;
+  urgency: Urgency | null;
+  status: Status | null;
+  startDate: string | null;
+  endDate: string | null;
+}
+
+export interface DayOffInput {
+  startDate: string;
+  endDate: string;
+  reason: string;
+}
+
+export const api = {
+  listWorks: () => invoke<WorkSummary[]>("list_works"),
+  searchWorks: (query: SearchQuery) => invoke<WorkSummary[]>("search_works", { query }),
+  computeEstimate: (start: string, end: string) => invoke<number>("compute_estimate", { start, end }),
+  getWork: (workId: number) => invoke<WorkDetail>("get_work", { workId }),
+  createWork: (input: WorkInput) => invoke<number>("create_work", { input }),
+  updateWork: (workId: number, input: WorkInput) => invoke<void>("update_work", { workId, input }),
+  patchWork: (workId: number, patch: WorkPatch) => invoke<void>("patch_work", { workId, patch }),
+  addDayOff: (input: DayOffInput) => invoke<number>("add_day_off", { input }),
+  syncPublicHolidays: () => invoke<void>("sync_public_holidays"),
+  exportDb: (path: string) => invoke<void>("export_db", { path }),
+  checkImport: (path: string) => invoke<void>("check_import", { path }),
+  importDb: (path: string) => invoke<string>("import_db", { path }),
+  deleteWork: (workId: number) => invoke<void>("delete_work", { workId }),
+};

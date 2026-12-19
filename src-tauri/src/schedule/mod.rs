@@ -1,0 +1,378 @@
+//! 工作排程模組：工作、詳細工作內容、放假的儲存與業務規則。
+//!
+//! SQLite schema、工作天計算、進度與狀態的連動規則都封裝在這裡，
+//! 對外只提供 [`Schedule`] 的方法。
+
+mod calendar;
+mod day_off;
+mod items;
+mod schema;
+mod search;
+mod types;
+
+use std::path::{Path, PathBuf};
+
+use chrono::NaiveDate;
+use rusqlite::{Connection, OptionalExtension, ToSql};
+
+pub use types::*;
+
+use crate::public_holidays::{PublicHoliday, PublicHolidaySource};
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("{0}")]
+    Validation(String),
+    #[error("找不到工作 {0}")]
+    WorkNotFound(i64),
+    #[error("找不到放假 {0}")]
+    DayOffNotFound(i64),
+    #[error("國定假日不能修改或刪除")]
+    ReadOnlyDayOff(i64),
+    #[error("無法取得國定假日：{0}")]
+    PublicHolidaySource(String),
+    #[error("無法匯入：{0}")]
+    InvalidImport(String),
+    #[error("檔案錯誤：{0}")]
+    Io(#[from] std::io::Error),
+    #[error("database error: {0}")]
+    Db(#[from] rusqlite::Error),
+}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+pub struct Schedule {
+    conn: Connection,
+    path: PathBuf,
+}
+
+const NAME_MAX: usize = 50;
+const NOTE_MAX: usize = 255;
+
+impl Schedule {
+    /// 開啟（必要時建立）位於 `path` 的資料庫。
+    pub fn open(path: impl AsRef<Path>) -> Result<Self> {
+        let path = path.as_ref().to_path_buf();
+        let conn = schema::open(&path)?;
+        Ok(Self { conn, path })
+    }
+
+    /// 依 [start, end] 內的工作天數算出預設的預估工時（小時）。
+    pub fn compute_estimate(&self, start: &str, end: &str) -> Result<f64> {
+        let (s, e) = validate_range(start, end)?;
+        Ok(calendar::estimate_hours(&self.conn, s, e)?)
+    }
+
+    pub fn create_work(&self, input: WorkInput) -> Result<i64> {
+        let input = self.prepare(input, (0, Status::Todo))?;
+        self.save(None, input)
+    }
+
+    /// 用表單送出的內容整個取代一筆工作。
+    pub fn update_work(&self, work_id: i64, input: WorkInput) -> Result<()> {
+        let current = self.get_work(work_id)?;
+        let input = self.prepare(input, (current.progress, current.status))?;
+        self.save(Some(work_id), input).map(|_| ())
+    }
+
+    /// 在同一個 transaction 裡寫入工作和它的詳細工作內容樹；`work_id` 為 `None` 時新增。
+    fn save(&self, work_id: Option<i64>, input: Prepared) -> Result<i64> {
+        let tx = self.conn.unchecked_transaction()?;
+        let columns: [&dyn ToSql; 8] = [
+            &input.name,
+            &input.start_date,
+            &input.end_date,
+            &input.urgency,
+            &input.status,
+            &input.estimate_hours,
+            &input.progress,
+            &input.note,
+        ];
+        let work_id = match work_id {
+            None => {
+                tx.execute(
+                    "INSERT INTO work (name, start_date, end_date, urgency, status, estimate_hours, progress, note)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    &columns[..],
+                )?;
+                tx.last_insert_rowid()
+            }
+            Some(id) => {
+                let mut params = columns.to_vec();
+                params.push(&id);
+                tx.execute(
+                    "UPDATE work SET name = ?1, start_date = ?2, end_date = ?3, urgency = ?4, status = ?5,
+                         estimate_hours = ?6, progress = ?7, note = ?8
+                     WHERE work_id = ?9",
+                    params.as_slice(),
+                )?;
+                id
+            }
+        };
+        items::replace(&tx, work_id, &input.items)?;
+        tx.commit()?;
+        Ok(work_id)
+    }
+
+    /// 局部更新欄位，套用跟表單存檔相同的規則（改狀態時連動進度）。
+    pub fn patch_work(&self, work_id: i64, patch: WorkPatch) -> Result<()> {
+        let mut input = self.get_work(work_id)?.into_input();
+        match patch {
+            WorkPatch::Dates {
+                start_date,
+                end_date,
+                estimate_hours,
+            } => {
+                input.start_date = start_date;
+                input.end_date = end_date;
+                input.estimate_hours = estimate_hours;
+            }
+            WorkPatch::Urgency(u) => input.urgency = u,
+            WorkPatch::Status(s) => input.status = s,
+            WorkPatch::Estimate(h) => input.estimate_hours = h,
+        }
+        self.update_work(work_id, input)
+    }
+
+    /// 刪除工作；它的詳細工作內容透過外鍵 cascade 一起刪除。
+    pub fn delete_work(&self, work_id: i64) -> Result<()> {
+        let n = self
+            .conn
+            .execute("DELETE FROM work WHERE work_id = ?1", [work_id])?;
+        if n == 0 {
+            return Err(Error::WorkNotFound(work_id));
+        }
+        Ok(())
+    }
+
+    pub fn get_work(&self, work_id: i64) -> Result<WorkDetail> {
+        let summary = self
+            .conn
+            .query_row(
+                &format!("{SUMMARY_SELECT} WHERE work_id = ?1"),
+                [work_id],
+                summary_from_row,
+            )
+            .optional()?
+            .ok_or(Error::WorkNotFound(work_id))?;
+        Ok(WorkDetail {
+            summary,
+            items: items::load(&self.conn, work_id)?,
+        })
+    }
+
+    /// 驗證並套用進度與狀態的連動規則。
+    fn prepare(&self, input: WorkInput, previous: (u8, Status)) -> Result<Prepared> {
+        validate_work(&input)?;
+        let (progress, status) = link_progress_and_status(previous, (input.progress, input.status));
+        Ok(Prepared {
+            name: input.name.trim().to_string(),
+            start_date: input.start_date,
+            end_date: input.end_date,
+            urgency: input.urgency,
+            status,
+            estimate_hours: input.estimate_hours,
+            progress,
+            note: normalize_note(input.note),
+            items: items::prune(input.items)?,
+        })
+    }
+
+    /// 符合條件的工作，work_id 由大到小。`today` 用於只填起始日期時的範圍結束。
+    pub fn search(&self, query: &SearchQuery, today: NaiveDate) -> Result<Vec<WorkSummary>> {
+        let Some(filter) = search::build(query, today)? else {
+            return Ok(vec![]);
+        };
+        let where_clause = if filter.clauses.is_empty() {
+            String::new()
+        } else {
+            format!(" WHERE {}", filter.clauses.join(" AND "))
+        };
+        let mut stmt = self.conn.prepare(&format!(
+            "{SUMMARY_SELECT}{where_clause} ORDER BY work_id DESC"
+        ))?;
+        let rows = stmt.query_map(rusqlite::params_from_iter(filter.params), summary_from_row)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// 新增使用者自己的放假。不會重算既有工作的預估工時。
+    pub fn add_day_off(&self, input: DayOffInput) -> Result<i64> {
+        day_off::add(&self.conn, &input)
+    }
+
+    pub fn update_day_off(&self, dayoff_id: i64, input: DayOffInput) -> Result<()> {
+        day_off::update(&self.conn, dayoff_id, &input)
+    }
+
+    pub fn delete_day_off(&self, dayoff_id: i64) -> Result<()> {
+        day_off::delete(&self.conn, dayoff_id)
+    }
+
+    /// 從 `source` 下載 `year`（西元）的國定假日並取代該年的資料。失敗時完全不動該年的資料。
+    /// 不會重算既有工作的預估工時。回傳寫入的天數。
+    pub fn sync_public_holidays(
+        &self,
+        source: &impl PublicHolidaySource,
+        year: i32,
+    ) -> Result<usize> {
+        let holidays = source.fetch(year).map_err(Error::PublicHolidaySource)?;
+        self.replace_public_holidays(year, &holidays)
+    }
+
+    /// 在同一個 transaction 裡刪掉該年所有國定假日，再寫入 `holidays`。
+    /// 結果是空的或含有別年的日期時視為失敗，不動既有資料。
+    pub fn replace_public_holidays(&self, year: i32, holidays: &[PublicHoliday]) -> Result<usize> {
+        day_off::replace_public(&self.conn, year, holidays)
+    }
+
+    /// 所有放假（含國定假日），依起始日期排序。
+    pub fn list_day_offs(&self) -> Result<Vec<DayOff>> {
+        day_off::list(&self.conn)
+    }
+
+    /// 把整個資料庫複製到 `dest`（已存在時覆寫）。
+    pub fn export(&self, dest: impl AsRef<Path>) -> Result<()> {
+        let dest = dest.as_ref();
+        // 先寫到暫存檔再改名，避免覆寫到一半留下壞掉的檔案。
+        let tmp = dest.with_extension("exporting");
+        let _ = std::fs::remove_file(&tmp);
+        self.conn.backup(
+            rusqlite::MAIN_DB,
+            &tmp,
+            None::<fn(rusqlite::backup::Progress)>,
+        )?;
+        std::fs::rename(&tmp, dest)?;
+        Ok(())
+    }
+
+    /// 確認 `src` 可以匯入（SQLite 檔、版本相符、必要的表和欄位都在），不會改動任何資料。
+    pub fn check_import(src: impl AsRef<Path>) -> Result<()> {
+        schema::validate_import(src.as_ref()).map_err(Error::InvalidImport)
+    }
+
+    /// 用 `src` 整個取代目前的資料。先驗證來源，通過後把目前的資料庫備份成帶時間戳記的
+    /// `.bak`，再換成新資料。驗證失敗時現有資料完全不動。回傳備份檔的路徑。
+    pub fn import(&mut self, src: impl AsRef<Path>) -> Result<PathBuf> {
+        let src = src.as_ref();
+        Self::check_import(src)?;
+
+        let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S-%3f");
+        let stem = self.path.file_stem().unwrap_or_default().to_string_lossy();
+        let backup = self.path.with_file_name(format!("{stem}.{stamp}.bak"));
+        self.export(&backup)?;
+
+        self.conn.restore(
+            rusqlite::MAIN_DB,
+            src,
+            None::<fn(rusqlite::backup::Progress)>,
+        )?;
+        Ok(backup)
+    }
+
+    /// 所有工作，work_id 由大到小。
+    pub fn list_works(&self) -> Result<Vec<WorkSummary>> {
+        let mut stmt = self
+            .conn
+            .prepare(&format!("{SUMMARY_SELECT} ORDER BY work_id DESC"))?;
+        let rows = stmt.query_map([], summary_from_row)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+}
+
+struct Prepared {
+    name: String,
+    start_date: String,
+    end_date: String,
+    urgency: Urgency,
+    status: Status,
+    estimate_hours: f64,
+    progress: u8,
+    note: Option<String>,
+    items: Vec<WorkItemInput>,
+}
+
+/// 進度有變時由進度決定狀態；否則狀態改成 Done 時把進度設為 100。
+fn link_progress_and_status(previous: (u8, Status), next: (u8, Status)) -> (u8, Status) {
+    let (prev_progress, prev_status) = previous;
+    let (progress, status) = next;
+    if progress != prev_progress {
+        let status = match progress {
+            0 => Status::Todo,
+            100 => Status::Done,
+            _ => Status::InProcess,
+        };
+        (progress, status)
+    } else if status == Status::Done && prev_status != Status::Done {
+        (100, Status::Done)
+    } else {
+        (progress, status)
+    }
+}
+
+const SUMMARY_SELECT: &str = "SELECT work_id, name, start_date, end_date, urgency, status, estimate_hours, progress, note FROM work";
+
+fn summary_from_row(row: &rusqlite::Row) -> rusqlite::Result<WorkSummary> {
+    Ok(WorkSummary {
+        work_id: row.get(0)?,
+        name: row.get(1)?,
+        start_date: row.get(2)?,
+        end_date: row.get(3)?,
+        urgency: row.get(4)?,
+        status: row.get(5)?,
+        estimate_hours: row.get(6)?,
+        progress: row.get(7)?,
+        note: row.get(8)?,
+    })
+}
+
+fn validate_work(input: &WorkInput) -> Result<()> {
+    let name = input.name.trim();
+    if name.is_empty() {
+        return Err(Error::Validation("工作名稱為必填".into()));
+    }
+    check_len("工作名稱", name, NAME_MAX)?;
+    if let Some(note) = &input.note {
+        check_len("備註", note, NOTE_MAX)?;
+    }
+    validate_range(&input.start_date, &input.end_date)?;
+    validate_estimate(input.estimate_hours)?;
+    if input.progress > 100 {
+        return Err(Error::Validation("進度必須在 0–100 之間".into()));
+    }
+    Ok(())
+}
+
+fn validate_estimate(hours: f64) -> Result<()> {
+    if !hours.is_finite() || hours < 0.0 {
+        return Err(Error::Validation("預估工時必須是不小於 0 的數字".into()));
+    }
+    Ok(())
+}
+
+fn check_len(field: &str, value: &str, max: usize) -> Result<()> {
+    if value.chars().count() > max {
+        return Err(Error::Validation(format!("{field}最多 {max} 字")));
+    }
+    Ok(())
+}
+
+fn parse_date(value: &str) -> Result<NaiveDate> {
+    // `%Y-%m-%d` 會接受 `2026-1-6`，所以另外檢查長度。
+    if value.len() != 10 {
+        return Err(Error::Validation(format!("日期格式錯誤：{value}")));
+    }
+    NaiveDate::parse_from_str(value, "%Y-%m-%d")
+        .map_err(|_| Error::Validation(format!("日期格式錯誤：{value}")))
+}
+
+fn validate_range(start: &str, end: &str) -> Result<(NaiveDate, NaiveDate)> {
+    let (s, e) = (parse_date(start)?, parse_date(end)?);
+    if e < s {
+        return Err(Error::Validation("結束日期不能早於起始日期".into()));
+    }
+    Ok((s, e))
+}
+
+fn normalize_note(note: Option<String>) -> Option<String> {
+    note.filter(|n| !n.trim().is_empty())
+}

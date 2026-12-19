@@ -12,9 +12,9 @@
   "app": {
     "windows": [
       {
-        "title": "work_managment",
-        "width": 800,
-        "height": 600
+        "title": "工作管理",
+        "width": 1200,
+        "height": 800
       }
     ],
     "security": {
