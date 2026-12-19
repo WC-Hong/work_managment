@@ -66,6 +66,30 @@ export interface Board {
   done: WorkSummary[];
 }
 
+/** 甘特圖的一天。`off` 為 true 時是週末或被放假涵蓋。 */
+export interface GanttDay {
+  date: string;
+  off: boolean;
+  /** 放假原因：國定假日寫節日名稱，平日的自己的放假寫原因，其他為 null。 */
+  label: string | null;
+}
+
+/** `overdue`：目前狀態不是 Done，而且結束日期早於今天。 */
+export type GanttWork = WorkSummary & { overdue: boolean };
+
+export interface OverdueWork {
+  workId: number;
+  endDate: string;
+}
+
+/** 甘特圖：視窗內的每一天，以及跟視窗重疊的所有工作（已依起始日期、緊急程度、名稱排序）。 */
+export interface Gantt {
+  days: GanttDay[];
+  works: GanttWork[];
+  /** 全部超時的工作（包含視窗外的），依結束日期由近到遠排序。 */
+  overdue: OverdueWork[];
+}
+
 export interface WorkItem {
   itemId: number;
   content: string;
@@ -104,6 +128,10 @@ export const api = {
   listWorks: () => invoke<WorkSummary[]>("list_works"),
   searchWorks: (query: SearchQuery) => invoke<WorkSummary[]>("search_works", { query }),
   board: () => invoke<Board>("board"),
+  gantt: (from: string) => invoke<Gantt>("gantt", { from }),
+  /** 整段平移，工作天數不變，回傳 [start, end]。 */
+  shiftDates: (start: string, end: string, deltaDays: number) =>
+    invoke<[string, string]>("shift_dates", { start, end, deltaDays }),
   computeEstimate: (start: string, end: string) => invoke<number>("compute_estimate", { start, end }),
   getWork: (workId: number) => invoke<WorkDetail>("get_work", { workId }),
   createWork: (input: WorkInput) => invoke<number>("create_work", { input }),

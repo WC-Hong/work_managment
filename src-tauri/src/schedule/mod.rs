@@ -50,6 +50,8 @@ const NAME_MAX: usize = 50;
 const NOTE_MAX: usize = 255;
 /// 完成後在工作板 Done 群組顯示的天數。
 const DONE_VISIBLE_DAYS: u64 = 14;
+/// 甘特圖一次顯示的天數（三週）。
+const GANTT_DAYS: u64 = 21;
 
 impl Schedule {
     /// 開啟（必要時建立）位於 `path` 的資料庫。
@@ -301,6 +303,91 @@ impl Schedule {
             }
         }
         Ok(board)
+    }
+
+    /// 從 `from` 起 [`GANTT_DAYS`] 天的甘特圖：每天是否放假與放假原因、跟這段日期重疊的所有工作（不分目前狀態），
+    /// 以及在 `today` 時全部超時的工作。
+    pub fn gantt(&self, from: &str, today: NaiveDate) -> Result<Gantt> {
+        let from = parse_date(from)?;
+        let last = from + chrono::Days::new(GANTT_DAYS - 1);
+        let calendar = calendar::Calendar::load(&self.conn, from, last)?;
+        let days = from
+            .iter_days()
+            .take(GANTT_DAYS as usize)
+            .map(|d| GanttDay {
+                date: d.to_string(),
+                off: calendar.is_off(d),
+                label: calendar.label(d),
+            })
+            .collect();
+        // urgency 以 0 = urgent 儲存，由小到大就是由急到緩。
+        let mut stmt = self.conn.prepare(&format!(
+            "{SUMMARY_SELECT} WHERE start_date <= ?2 AND end_date >= ?1
+             ORDER BY start_date, urgency, name, work_id"
+        ))?;
+        let today = today.to_string();
+        let works = stmt
+            .query_map([from.to_string(), last.to_string()], summary_from_row)?
+            .map(|w| {
+                w.map(|summary| GanttWork {
+                    overdue: summary.status != Status::Done && summary.end_date < today,
+                    summary,
+                })
+            })
+            .collect::<rusqlite::Result<_>>()?;
+        let mut stmt = self.conn.prepare(
+            "SELECT work_id, end_date FROM work WHERE status != 2 AND end_date < ?1
+             ORDER BY end_date DESC, work_id",
+        )?;
+        let overdue = stmt
+            .query_map([today], |r| {
+                Ok(OverdueWork {
+                    work_id: r.get(0)?,
+                    end_date: r.get(1)?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(Gantt {
+            days,
+            works,
+            overdue,
+        })
+    }
+
+    /// 把 [start, end] 整段平移 `delta_days` 天，工作天數不變：新的起始日期是 `start + delta`，
+    /// 不是工作天時沿 delta 的方向找最近的工作天；新的結束日期是從新的起始日期起算的第 N 個工作天。
+    /// 原區間沒有工作天時直接平移不對齊。只計算，不存檔。
+    pub fn shift_dates(&self, start: &str, end: &str, delta_days: i64) -> Result<(String, String)> {
+        let (s, e) = validate_range(start, end)?;
+        if delta_days == 0 {
+            return Ok((start.to_string(), end.to_string()));
+        }
+        let calendar = calendar::Calendar::load_all(&self.conn)?;
+        let n = s
+            .iter_days()
+            .take_while(|d| *d <= e)
+            .filter(|d| !calendar.is_off(*d))
+            .count();
+        let delta = chrono::Duration::days(delta_days);
+        let out_of_range = || Error::Validation("日期超出範圍".into());
+        let moved = s.checked_add_signed(delta).ok_or_else(out_of_range)?;
+        if n == 0 {
+            let moved_end = e.checked_add_signed(delta).ok_or_else(out_of_range)?;
+            return Ok((moved.to_string(), moved_end.to_string()));
+        }
+        let step = chrono::Duration::days(delta_days.signum());
+        let mut new_start = moved;
+        while calendar.is_off(new_start) {
+            new_start = new_start
+                .checked_add_signed(step)
+                .ok_or_else(out_of_range)?;
+        }
+        let new_end = new_start
+            .iter_days()
+            .filter(|d| !calendar.is_off(*d))
+            .nth(n - 1)
+            .ok_or_else(out_of_range)?;
+        Ok((new_start.to_string(), new_end.to_string()))
     }
 
     /// 所有工作，work_id 由大到小。

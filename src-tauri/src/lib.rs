@@ -25,6 +25,8 @@ pub fn run() {
             commands::list_works,
             commands::search_works,
             commands::board,
+            commands::gantt,
+            commands::shift_dates,
             commands::compute_estimate,
             commands::create_work,
             commands::get_work,

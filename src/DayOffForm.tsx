@@ -6,10 +6,11 @@ import { Modal } from "./Modal";
 
 interface Props {
   onClose: () => void;
+  onSaved?: () => void;
 }
 
 /** 新增放假。以整天為單位，起訖日期都算在內；不會重算既有工作的預估工時。 */
-export function DayOffForm({ onClose }: Props) {
+export function DayOffForm({ onClose, onSaved }: Props) {
   const [initial] = useState<DayOffInput>(() => ({ startDate: today(), endDate: today(), reason: "" }));
   const [form, setForm] = useState<DayOffInput>(initial);
   const [error, setError] = useState<string | null>(null);
@@ -26,6 +27,7 @@ export function DayOffForm({ onClose }: Props) {
     if (rangeInvalid) return;
     try {
       await api.addDayOff(form);
+      onSaved?.();
       onClose();
     } catch (err) {
       setError(String(err));

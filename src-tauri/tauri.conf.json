@@ -13,8 +13,9 @@
     "windows": [
       {
         "title": "工作管理",
-        "width": 1200,
-        "height": 800,
+        "width": 1600,
+        "height": 960,
+        "center": true,
         "dragDropEnabled": false
       }
     ],

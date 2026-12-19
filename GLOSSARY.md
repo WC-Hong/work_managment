@@ -42,6 +42,10 @@ _Avoid_: Completion, percent done
 The date a Work's Status last became Done; empty whenever the Work is not Done. Set by the app, never by the user.
 _Avoid_: Finish date, completed at
 
+**超時 (Overdue)**:
+A Work whose Status is not Done and whose end date is before today. A Work that is Done is never Overdue, however late it finished.
+_Avoid_: Late, delayed, 逾期
+
 **預估工時 (Estimate)**:
 The number of working hours a Work is expected to take. Derived from the Working Days in its date range whenever the dates change; the user may override it in between.
 _Avoid_: 花費時間, spent time, duration, actual time
@@ -59,6 +63,12 @@ _Avoid_: 欄, column, frame, lane
 **卡片 (Card)**:
 How a single Work appears inside a Group; a way of showing a Work, not a separate thing.
 _Avoid_: Ticket, tile
+
+### Gantt
+
+**甘特圖 (Gantt)**:
+The view that lays out, on a three-week calendar, every Work whose date range overlaps those weeks, regardless of Status.
+_Avoid_: Timeline, schedule, calendar view
 
 ### Calendar
 
