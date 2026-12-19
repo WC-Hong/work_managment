@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Board } from "./Board";
 import { PublicHolidaySyncNotice } from "./PublicHolidaySyncNotice";
 import { WorkList } from "./WorkList";
 import "./App.css";
@@ -11,20 +12,26 @@ function App() {
 
   return (
     <main className="app">
-      <nav className="tabs" role="tablist">
-        {TABS.map((t) => (
-          <button
-            key={t}
-            role="tab"
-            aria-selected={t === tab}
-            className={t === tab ? "tab active" : "tab"}
-            onClick={() => setTab(t)}
-          >
-            {t}
-          </button>
-        ))}
-      </nav>
-      <section className="tab-panel">{tab === "工作清單" ? <WorkList /> : null}</section>
+      <header className="topbar">
+        <h1 className="brand">工作管理</h1>
+        <nav className="tabs" role="tablist">
+          {TABS.map((t) => (
+            <button
+              key={t}
+              role="tab"
+              aria-selected={t === tab}
+              className={t === tab ? "tab active" : "tab"}
+              onClick={() => setTab(t)}
+            >
+              {t}
+            </button>
+          ))}
+        </nav>
+      </header>
+      <section className="tab-panel">
+        {tab === "工作清單" && <WorkList />}
+        {tab === "工作板" && <Board />}
+      </section>
       <PublicHolidaySyncNotice />
     </main>
   );

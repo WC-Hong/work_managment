@@ -48,6 +48,8 @@ pub struct Schedule {
 
 const NAME_MAX: usize = 50;
 const NOTE_MAX: usize = 255;
+/// 完成後在工作板 Done 群組顯示的天數。
+const DONE_VISIBLE_DAYS: u64 = 14;
 
 impl Schedule {
     /// 開啟（必要時建立）位於 `path` 的資料庫。
@@ -76,9 +78,11 @@ impl Schedule {
     }
 
     /// 在同一個 transaction 裡寫入工作和它的詳細工作內容樹；`work_id` 為 `None` 時新增。
+    /// 完成日期：變成 Done 時設為今天，原本就是 Done 時不變，不是 Done 時清空。
     fn save(&self, work_id: Option<i64>, input: Prepared) -> Result<i64> {
         let tx = self.conn.unchecked_transaction()?;
-        let columns: [&dyn ToSql; 8] = [
+        let today = chrono::Local::now().date_naive().to_string();
+        let columns: [&dyn ToSql; 9] = [
             &input.name,
             &input.start_date,
             &input.end_date,
@@ -87,12 +91,13 @@ impl Schedule {
             &input.estimate_hours,
             &input.progress,
             &input.note,
+            &today,
         ];
         let work_id = match work_id {
             None => {
                 tx.execute(
-                    "INSERT INTO work (name, start_date, end_date, urgency, status, estimate_hours, progress, note)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    "INSERT INTO work (name, start_date, end_date, urgency, status, estimate_hours, progress, note, done_date)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, CASE WHEN ?5 = 2 THEN ?9 END)",
                     &columns[..],
                 )?;
                 tx.last_insert_rowid()
@@ -100,10 +105,12 @@ impl Schedule {
             Some(id) => {
                 let mut params = columns.to_vec();
                 params.push(&id);
+                // SET 右邊的 status、done_date 是存檔前的值。
                 tx.execute(
                     "UPDATE work SET name = ?1, start_date = ?2, end_date = ?3, urgency = ?4, status = ?5,
-                         estimate_hours = ?6, progress = ?7, note = ?8
-                     WHERE work_id = ?9",
+                         estimate_hours = ?6, progress = ?7, note = ?8,
+                         done_date = CASE WHEN ?5 = 2 THEN CASE WHEN status = 2 THEN done_date ELSE ?9 END END
+                     WHERE work_id = ?10",
                     params.as_slice(),
                 )?;
                 id
@@ -114,7 +121,7 @@ impl Schedule {
         Ok(work_id)
     }
 
-    /// 局部更新欄位，套用跟表單存檔相同的規則（改狀態時連動進度）。
+    /// 局部更新欄位，套用跟表單存檔相同的規則（改狀態或進度時互相連動）。
     pub fn patch_work(&self, work_id: i64, patch: WorkPatch) -> Result<()> {
         let mut input = self.get_work(work_id)?.into_input();
         match patch {
@@ -130,6 +137,7 @@ impl Schedule {
             WorkPatch::Urgency(u) => input.urgency = u,
             WorkPatch::Status(s) => input.status = s,
             WorkPatch::Estimate(h) => input.estimate_hours = h,
+            WorkPatch::Progress(p) => input.progress = p,
         }
         self.update_work(work_id, input)
     }
@@ -250,7 +258,7 @@ impl Schedule {
         schema::validate_import(src.as_ref()).map_err(Error::InvalidImport)
     }
 
-    /// 用 `src` 整個取代目前的資料。先驗證來源，通過後把目前的資料庫備份成帶時間戳記的
+    /// 用 `src` 整個取代目前的資料（舊版檔案匯入後升級）。先驗證來源，通過後把目前的資料庫備份成帶時間戳記的
     /// `.bak`，再換成新資料。驗證失敗時現有資料完全不動。回傳備份檔的路徑。
     pub fn import(&mut self, src: impl AsRef<Path>) -> Result<PathBuf> {
         let src = src.as_ref();
@@ -266,7 +274,33 @@ impl Schedule {
             src,
             None::<fn(rusqlite::backup::Progress)>,
         )?;
+        schema::migrate(&self.conn)?;
         Ok(backup)
+    }
+
+    /// 工作板的三個群組，依結束日期、再依緊急程度排序。
+    /// Done 群組只包含完成日期在 `today` 之前 [`DONE_VISIBLE_DAYS`] 天內的工作。
+    pub fn board(&self, today: NaiveDate) -> Result<Board> {
+        let mut board = Board {
+            todo: vec![],
+            in_process: vec![],
+            done: vec![],
+        };
+        // urgency 以 0 = urgent 儲存，由小到大就是由急到緩。
+        let mut stmt = self.conn.prepare(&format!(
+            "{SUMMARY_SELECT} WHERE status != 2 OR done_date >= ?1
+             ORDER BY end_date, urgency, work_id"
+        ))?;
+        let since = (today - chrono::Days::new(DONE_VISIBLE_DAYS)).to_string();
+        for w in stmt.query_map([since], summary_from_row)? {
+            let w = w?;
+            match w.status {
+                Status::Todo => board.todo.push(w),
+                Status::InProcess => board.in_process.push(w),
+                Status::Done => board.done.push(w),
+            }
+        }
+        Ok(board)
     }
 
     /// 所有工作，work_id 由大到小。
@@ -291,7 +325,8 @@ struct Prepared {
     items: Vec<WorkItemInput>,
 }
 
-/// 進度有變時由進度決定狀態；否則狀態改成 Done 時把進度設為 100。
+/// 進度有變時由進度決定狀態；否則狀態有變時由狀態決定進度：
+/// TODO → 0、Done → 100、In Process → 夾在 1–99 之間。
 fn link_progress_and_status(previous: (u8, Status), next: (u8, Status)) -> (u8, Status) {
     let (prev_progress, prev_status) = previous;
     let (progress, status) = next;
@@ -302,8 +337,13 @@ fn link_progress_and_status(previous: (u8, Status), next: (u8, Status)) -> (u8, 
             _ => Status::InProcess,
         };
         (progress, status)
-    } else if status == Status::Done && prev_status != Status::Done {
-        (100, Status::Done)
+    } else if status != prev_status {
+        let progress = match status {
+            Status::Todo => 0,
+            Status::Done => 100,
+            Status::InProcess => progress.clamp(1, 99),
+        };
+        (progress, status)
     } else {
         (progress, status)
     }

@@ -24,6 +24,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::list_works,
             commands::search_works,
+            commands::board,
             commands::compute_estimate,
             commands::create_work,
             commands::get_work,

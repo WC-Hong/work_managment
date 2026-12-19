@@ -67,14 +67,77 @@ fn changing_status_to_done_sets_progress_100() {
     assert_eq!((w.progress, w.status), (100, Status::Done));
 }
 
-#[test]
-fn changing_status_to_todo_keeps_progress() {
-    let (f, id) = setup();
+fn set_status(f: &Fixture, id: i64, status: Status) -> (u8, Status) {
     f.schedule
-        .patch_work(id, WorkPatch::Status(Status::Todo))
+        .patch_work(id, WorkPatch::Status(status))
         .unwrap();
     let w = f.schedule.get_work(id).unwrap();
-    assert_eq!((w.progress, w.status), (40, Status::Todo));
+    (w.progress, w.status)
+}
+
+#[test]
+fn changing_status_to_todo_sets_progress_0() {
+    let (f, id) = setup();
+    assert_eq!(set_status(&f, id, Status::Todo), (0, Status::Todo));
+}
+
+#[test]
+fn changing_status_from_todo_to_in_process_sets_progress_1() {
+    let f = open();
+    let id = f
+        .schedule
+        .create_work(work("A", "2026-01-05", "2026-01-09"))
+        .unwrap();
+    assert_eq!(
+        set_status(&f, id, Status::InProcess),
+        (1, Status::InProcess)
+    );
+}
+
+#[test]
+fn changing_status_from_done_to_in_process_sets_progress_99() {
+    let (f, id) = setup();
+    set_status(&f, id, Status::Done);
+    assert_eq!(
+        set_status(&f, id, Status::InProcess),
+        (99, Status::InProcess)
+    );
+}
+
+#[test]
+fn in_process_progress_between_1_and_99_is_kept() {
+    let (f, id) = setup();
+    assert_eq!(
+        set_status(&f, id, Status::InProcess),
+        (40, Status::InProcess)
+    );
+    assert_eq!(set_status(&f, id, Status::Todo), (0, Status::Todo));
+    assert_eq!(
+        set_status(&f, id, Status::InProcess),
+        (1, Status::InProcess)
+    );
+    assert_eq!(set_status(&f, id, Status::Done), (100, Status::Done));
+    assert_eq!(
+        set_status(&f, id, Status::InProcess),
+        (99, Status::InProcess)
+    );
+}
+
+#[test]
+fn changing_progress_links_status() {
+    let (f, id) = setup();
+    for (progress, status) in [
+        (100, Status::Done),
+        (0, Status::Todo),
+        (60, Status::InProcess),
+    ] {
+        f.schedule
+            .patch_work(id, WorkPatch::Progress(progress))
+            .unwrap();
+        let w = f.schedule.get_work(id).unwrap();
+        assert_eq!((w.progress, w.status), (progress, status));
+    }
+    assert!(f.schedule.patch_work(id, WorkPatch::Progress(101)).is_err());
 }
 
 #[test]

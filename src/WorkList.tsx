@@ -99,7 +99,9 @@ ${backup}`, { title: "匯入資料", kind: "info" });
         )}
         <span className="spacer" />
         <button onClick={() => setSearching(true)}>搜尋</button>
-        <button onClick={() => setCreating(true)}>新增工作</button>
+        <button className="primary" onClick={() => setCreating(true)}>
+          ＋ 新增工作
+        </button>
         <button onClick={() => setAddingDayOff(true)}>新增假日</button>
         <button onClick={importDb}>匯入資料</button>
         <button onClick={exportDb}>匯出資料</button>
@@ -112,29 +114,38 @@ ${backup}`, { title: "匯入資料", kind: "info" });
           </button>
         </p>
       )}
-      <table className="works">
-        <thead>
-          <tr>
-            {COLUMNS.map(([column, label]) => (
-              <th key={column} onClick={() => setSort((s) => nextSort(s, column))}>
-                {label} {sortArrow(sort, column)}
-              </th>
+      <div className="table-card">
+        <table className="works">
+          <thead>
+            <tr>
+              {COLUMNS.map(([column, label]) => (
+                <th key={column} onClick={() => setSort((s) => nextSort(s, column))}>
+                  {label} {sortArrow(sort, column)}
+                </th>
+              ))}
+              <th className="actions-col" />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((w) => (
+              <WorkRow
+                key={w.workId}
+                work={w}
+                onOpen={() => setEditingId(w.workId)}
+                onChanged={refresh}
+                onError={setError}
+              />
             ))}
-            <th className="actions-col" />
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((w) => (
-            <WorkRow
-              key={w.workId}
-              work={w}
-              onOpen={() => setEditingId(w.workId)}
-              onChanged={refresh}
-              onError={setError}
-            />
-          ))}
-        </tbody>
-      </table>
+            {rows.length === 0 && (
+              <tr>
+                <td className="empty" colSpan={COLUMNS.length + 1}>
+                  {filter ? "沒有符合條件的工作" : "還沒有工作，按「＋ 新增工作」開始吧"}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
       {searching && (
         <SearchDialog initial={filter ?? EMPTY_QUERY} onSearch={setFilter} onClose={() => setSearching(false)} />
       )}

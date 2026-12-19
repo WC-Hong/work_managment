@@ -31,6 +31,22 @@ function editSiblings(items: FormItem[], key: string, f: (siblings: FormItem[], 
 const update = (items: FormItem[], key: string, patch: Partial<FormItem>) =>
   editSiblings(items, key, (s, i) => s.map((item, j) => (j === i ? { ...item, ...patch } : item)));
 
+const withDone = (item: FormItem, done: boolean): FormItem => ({
+  ...item,
+  done,
+  children: item.children.map((c) => withDone(c, done)),
+});
+
+/** 設定 key 的完成狀態並連動子孫；取消完成時祖先也一併取消，維持「父完成 ⇒ 子全完成」。 */
+export function setDone(items: FormItem[], key: string, done: boolean): FormItem[] {
+  return items.map((item) => {
+    if (item.key === key) return withDone(item, done);
+    const children = setDone(item.children, key, done);
+    if (children.every((c, i) => c === item.children[i])) return item;
+    return { ...item, done: done ? item.done : false, children };
+  });
+}
+
 const addChild = (items: FormItem[], key: string) =>
   editSiblings(items, key, (s, i) =>
     s.map((item, j) => (j === i ? { ...item, children: [...item.children, newItem()] } : item)),
@@ -85,7 +101,7 @@ function Level({
               type="checkbox"
               title="已完成"
               checked={item.done}
-              onChange={(e) => onChange(update(root, item.key, { done: e.target.checked }))}
+              onChange={(e) => onChange(setDone(root, item.key, e.target.checked))}
             />
             <input
               type="text"

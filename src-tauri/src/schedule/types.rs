@@ -98,6 +98,7 @@ pub enum WorkPatch {
     Urgency(Urgency),
     Status(Status),
     Estimate(f64),
+    Progress(u8),
 }
 
 /// 工作清單表格的一列。
@@ -113,6 +114,15 @@ pub struct WorkSummary {
     pub estimate_hours: f64,
     pub progress: u8,
     pub note: Option<String>,
+}
+
+/// 工作板：依目前狀態分成三個群組。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Board {
+    pub todo: Vec<WorkSummary>,
+    pub in_process: Vec<WorkSummary>,
+    pub done: Vec<WorkSummary>,
 }
 
 /// 一筆工作的完整內容，包含詳細工作內容樹。

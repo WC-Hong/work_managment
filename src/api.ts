@@ -4,10 +4,10 @@ export type Urgency = 0 | 1 | 2 | 3;
 export type Status = 0 | 1 | 2;
 
 export const URGENCY_LABELS: Record<Urgency, string> = {
-  0: "urgent",
-  1: "high",
-  2: "normal",
-  3: "low",
+  0: "Urgent",
+  1: "High",
+  2: "Normal",
+  3: "Low",
 };
 
 export const STATUS_LABELS: Record<Status, string> = {
@@ -15,6 +15,18 @@ export const STATUS_LABELS: Record<Status, string> = {
   1: "In Process",
   2: "Done",
 };
+
+/** 跟後端相同的連動規則：只改狀態時由狀態決定進度。 */
+export function progressForStatus(status: Status, progress: number): number {
+  if (status === 0) return 0;
+  if (status === 2) return 100;
+  return Math.min(Math.max(progress, 1), 99);
+}
+
+/** 跟後端相同的連動規則：改進度時由進度決定狀態。 */
+export function statusForProgress(progress: number): Status {
+  return progress === 0 ? 0 : progress === 100 ? 2 : 1;
+}
 
 export interface WorkItemInput {
   content: string;
@@ -47,6 +59,13 @@ export interface WorkSummary {
   note: string | null;
 }
 
+/** 工作板：依目前狀態分成三個群組，已依結束日期、緊急程度排序。 */
+export interface Board {
+  todo: WorkSummary[];
+  inProcess: WorkSummary[];
+  done: WorkSummary[];
+}
+
 export interface WorkItem {
   itemId: number;
   content: string;
@@ -62,7 +81,8 @@ export type WorkPatch =
   | { field: "dates"; value: { startDate: string; endDate: string; estimateHours: number } }
   | { field: "urgency"; value: Urgency }
   | { field: "status"; value: Status }
-  | { field: "estimate"; value: number };
+  | { field: "estimate"; value: number }
+  | { field: "progress"; value: number };
 
 export interface SearchQuery {
   name: string;
@@ -83,6 +103,7 @@ export interface DayOffInput {
 export const api = {
   listWorks: () => invoke<WorkSummary[]>("list_works"),
   searchWorks: (query: SearchQuery) => invoke<WorkSummary[]>("search_works", { query }),
+  board: () => invoke<Board>("board"),
   computeEstimate: (start: string, end: string) => invoke<number>("compute_estimate", { start, end }),
   getWork: (workId: number) => invoke<WorkDetail>("get_work", { workId }),
   createWork: (input: WorkInput) => invoke<number>("create_work", { input }),
