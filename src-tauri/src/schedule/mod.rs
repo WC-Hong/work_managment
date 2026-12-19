@@ -12,7 +12,7 @@ mod types;
 
 use std::path::{Path, PathBuf};
 
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use rusqlite::{Connection, OptionalExtension, ToSql};
 
 pub use types::*;
@@ -52,6 +52,8 @@ const NOTE_MAX: usize = 255;
 const DONE_VISIBLE_DAYS: u64 = 14;
 /// 甘特圖一次顯示的天數（三週）。
 const GANTT_DAYS: u64 = 21;
+/// 日曆一次顯示的天數（六週）。
+const CALENDAR_DAYS: u64 = 42;
 
 impl Schedule {
     /// 開啟（必要時建立）位於 `path` 的資料庫。
@@ -308,16 +310,60 @@ impl Schedule {
     /// 從 `from` 起 [`GANTT_DAYS`] 天的甘特圖：每天是否放假與放假原因、跟這段日期重疊的所有工作（不分目前狀態），
     /// 以及在 `today` 時全部超時的工作。
     pub fn gantt(&self, from: &str, today: NaiveDate) -> Result<Gantt> {
-        let from = parse_date(from)?;
-        let last = from + chrono::Days::new(GANTT_DAYS - 1);
+        let (days, works) = self.span(parse_date(from)?, GANTT_DAYS, today)?;
+        let mut stmt = self.conn.prepare(
+            "SELECT work_id, end_date FROM work WHERE status != 2 AND end_date < ?1
+             ORDER BY end_date DESC, work_id",
+        )?;
+        let overdue = stmt
+            .query_map([today.to_string()], |r| {
+                Ok(OverdueWork {
+                    work_id: r.get(0)?,
+                    end_date: r.get(1)?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(Gantt {
+            days,
+            works,
+            overdue,
+        })
+    }
+
+    /// `month`（該月任一天 YYYY-MM-DD，或 YYYY-MM）的日曆：從 1 號所在那週的週日起 [`CALENDAR_DAYS`] 天，
+    /// 每天是否放假與放假原因，以及跟這段日期重疊的所有工作（不分目前狀態）。
+    pub fn calendar(&self, month: &str, today: NaiveDate) -> Result<CalendarMonth> {
+        let day = if month.len() == 7 {
+            parse_date(&format!("{month}-01"))?
+        } else {
+            parse_date(month)?
+        };
+        let first = day.with_day(1).expect("每個月都有 1 號");
+        let from = first - chrono::Days::new(first.weekday().num_days_from_sunday().into());
+        let (days, works) = self.span(from, CALENDAR_DAYS, today)?;
+        Ok(CalendarMonth { days, works })
+    }
+
+    /// 從 `from` 起 `n` 天的每一天，以及跟這段日期重疊的工作，依起始日期、緊急程度、名稱排序。
+    fn span(
+        &self,
+        from: NaiveDate,
+        n: u64,
+        today: NaiveDate,
+    ) -> Result<(Vec<GanttDay>, Vec<GanttWork>)> {
+        let last = from + chrono::Days::new(n - 1);
         let calendar = calendar::Calendar::load(&self.conn, from, last)?;
         let days = from
             .iter_days()
-            .take(GANTT_DAYS as usize)
-            .map(|d| GanttDay {
-                date: d.to_string(),
-                off: calendar.is_off(d),
-                label: calendar.label(d),
+            .take(n as usize)
+            .map(|d| {
+                let (label, personal_day_off_id) = calendar.label(d);
+                GanttDay {
+                    date: d.to_string(),
+                    off: calendar.is_off(d),
+                    label,
+                    personal_day_off_id,
+                }
             })
             .collect();
         // urgency 以 0 = urgent 儲存，由小到大就是由急到緩。
@@ -335,23 +381,7 @@ impl Schedule {
                 })
             })
             .collect::<rusqlite::Result<_>>()?;
-        let mut stmt = self.conn.prepare(
-            "SELECT work_id, end_date FROM work WHERE status != 2 AND end_date < ?1
-             ORDER BY end_date DESC, work_id",
-        )?;
-        let overdue = stmt
-            .query_map([today], |r| {
-                Ok(OverdueWork {
-                    work_id: r.get(0)?,
-                    end_date: r.get(1)?,
-                })
-            })?
-            .collect::<rusqlite::Result<_>>()?;
-        Ok(Gantt {
-            days,
-            works,
-            overdue,
-        })
+        Ok((days, works))
     }
 
     /// 把 [start, end] 整段平移 `delta_days` 天，工作天數不變：新的起始日期是 `start + delta`，

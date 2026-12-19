@@ -227,17 +227,28 @@ pub struct Gantt {
     pub overdue: Vec<OverdueWork>,
 }
 
-/// 甘特圖的一天。`off` 為 true 時是週末或被放假涵蓋。
+/// 甘特圖或日曆的一天。`off` 為 true 時是週末或被放假涵蓋。
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GanttDay {
     pub date: String,
     pub off: bool,
-    /// 放假原因：國定假日寫節日名稱；平日的自己的放假寫原因；其他為 `None`。
+    /// 放假原因：國定假日寫節日名稱；平日的自訂放假寫原因；其他為 `None`。
     pub label: Option<String>,
+    /// `label` 來自自訂放假時，是那筆放假的 dayoff_id；來自國定假日或沒有 `label` 時為 `None`。
+    pub personal_day_off_id: Option<i64>,
 }
 
-/// 甘特圖的一列。
+/// 日曆：從該月 1 號所在那週的週日起連續 42 天，以及跟這段日期重疊的工作。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CalendarMonth {
+    pub days: Vec<GanttDay>,
+    /// 依起始日期、緊急程度、名稱排序，不分目前狀態。
+    pub works: Vec<GanttWork>,
+}
+
+/// 甘特圖或日曆上的一件工作。
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GanttWork {

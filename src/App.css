@@ -804,6 +804,239 @@ table.gantt tbody .gantt-day {
   filter: brightness(1.1);
 }
 
+/* ---------- 日曆 ---------- */
+/* 滿版：扣掉上方的 tab 列與外距。 */
+.calendar-view {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 96px);
+  min-height: 480px;
+}
+
+.calendar-view .field-error {
+  margin-bottom: 12px;
+}
+
+.calendar-title {
+  min-width: 7em;
+  font-size: 18px;
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 「+N」浮層會超出格子，不裁切。 */
+.calendar.table-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: visible;
+  font-size: 16px;
+}
+
+.calendar-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-bottom: 1px solid var(--border);
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-weight: 600;
+  text-align: center;
+  line-height: 32px;
+}
+
+.calendar-grid {
+  flex: 1;
+  display: grid;
+  grid-template-rows: repeat(6, minmax(0, 1fr));
+  min-height: 0;
+}
+
+.calendar-week {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  min-height: 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.calendar-week:last-child {
+  border-bottom: none;
+}
+
+.calendar-day {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.calendar-day + .calendar-day {
+  border-left: 1px solid var(--border);
+}
+
+/* 跟甘特圖一樣用淡斜線紋路表示休假日和放假。 */
+.calendar-day.off {
+  background-image: repeating-linear-gradient(-45deg, transparent 0 5px, var(--off-stripe) 5px 6px);
+}
+
+/* 高度跟 Calendar.tsx 的 DATE_HEIGHT 一致。日期數字用卡片底色，在斜線上也讀得清楚。 */
+.calendar-date {
+  flex: none;
+  height: 30px;
+  padding: 3px 6px;
+  line-height: 24px;
+  font-variant-numeric: tabular-nums;
+}
+
+.calendar-date span {
+  display: inline-block;
+  min-width: 26px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--surface);
+  text-align: center;
+}
+
+.calendar-day.outside .calendar-date span {
+  color: var(--muted);
+  opacity: 0.6;
+}
+
+.calendar-day.today .calendar-date span {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+  opacity: 1;
+}
+
+/* 放假原因完整寫出來，可以換行；淡紅色底讓文字在斜線上也讀得清楚。 */
+.calendar-label {
+  min-height: 0;
+  margin: 0 6px;
+  overflow: hidden;
+  color: var(--danger);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.calendar-label span {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--danger-soft);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.calendar-label span.editable {
+  cursor: pointer;
+}
+
+.calendar-label span.editable:hover {
+  text-decoration: underline;
+}
+
+/* 高度跟 Calendar.tsx 的 MORE_HEIGHT 一致。 */
+.calendar-more {
+  position: absolute;
+  bottom: 1px;
+  left: 6px;
+  height: 20px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--muted);
+}
+
+/* 長條放在週的列上：從第 --start 欄起跨 --span 欄，第 --lane 層。層高跟 Calendar.tsx 的 LANE_HEIGHT 一致。 */
+.calendar-bar {
+  position: absolute;
+  top: calc(30px + var(--lane) * 28px);
+  left: calc(var(--start) / 7 * 100% + 3px);
+  z-index: 1;
+  width: calc(var(--span) / 7 * 100% - 6px);
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 4px;
+  font-size: 16px;
+  line-height: 24px;
+  cursor: move;
+  user-select: none;
+}
+
+.calendar-bar-name {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.calendar-bar.status-0 { background: var(--status-todo); }
+.calendar-bar.status-1 { background: var(--status-doing); }
+.calendar-bar.status-2 { background: var(--status-done); }
+.calendar-bar.overdue { background: var(--overdue); }
+
+.calendar-popover-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+}
+
+.calendar-popover {
+  position: absolute;
+  top: 30px;
+  left: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: max(100%, 220px);
+  max-height: 300px;
+  margin: 0;
+  padding: 6px;
+  overflow: auto;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+}
+
+.calendar-popover.left {
+  left: auto;
+  right: 0;
+}
+
+.calendar-popover.up {
+  top: auto;
+  bottom: 22px;
+}
+
+.calendar-popover .calendar-bar {
+  position: static;
+  width: 100%;
+  border: none;
+  box-shadow: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.calendar-view.dragging-move,
+.calendar-view.dragging-move * {
+  cursor: move !important;
+  user-select: none;
+}
+
+.calendar-view.dragging-start,
+.calendar-view.dragging-start *,
+.calendar-view.dragging-end,
+.calendar-view.dragging-end * {
+  cursor: ew-resize !important;
+  user-select: none;
+}
+
 /* ---------- 對話框 ---------- */
 .modal-backdrop {
   position: fixed;
