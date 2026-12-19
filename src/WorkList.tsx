@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { confirm, message, open, save } from "@tauri-apps/plugin-dialog";
 import { api, SearchQuery, WorkSummary } from "./api";
-import { DayOffForm } from "./DayOffForm";
 import { EMPTY_QUERY, SearchDialog } from "./SearchDialog";
 import { applySort, nextSort, NO_SORT, SortColumn, sortArrow, SortState } from "./sort";
 import { WorkForm } from "./WorkForm";
@@ -25,7 +24,6 @@ export function WorkList() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [sort, setSort] = useState<SortState>(NO_SORT);
   const [searching, setSearching] = useState(false);
-  const [addingDayOff, setAddingDayOff] = useState(false);
   // 套用中的搜尋條件；null 表示沒有篩選。資料變動時依同樣的條件重新整理。
   const [filter, setFilter] = useState<SearchQuery | null>(null);
 
@@ -102,7 +100,6 @@ ${backup}`, { title: "匯入資料", kind: "info" });
         <button className="primary" onClick={() => setCreating(true)}>
           ＋ 新增工作
         </button>
-        <button onClick={() => setAddingDayOff(true)}>新增假日</button>
         <button onClick={importDb}>匯入資料</button>
         <button onClick={exportDb}>匯出資料</button>
       </div>
@@ -149,7 +146,6 @@ ${backup}`, { title: "匯入資料", kind: "info" });
       {searching && (
         <SearchDialog initial={filter ?? EMPTY_QUERY} onSearch={setFilter} onClose={() => setSearching(false)} />
       )}
-      {addingDayOff && <DayOffForm onClose={() => setAddingDayOff(false)} />}
       {creating && <WorkForm onClose={() => setCreating(false)} onSaved={refresh} />}
       {editingId !== null && (
         <WorkForm workId={editingId} onClose={() => setEditingId(null)} onSaved={refresh} />

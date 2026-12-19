@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Board } from "./Board";
+import { Calendar } from "./Calendar";
 import { Gantt } from "./Gantt";
 import { PublicHolidaySyncNotice } from "./PublicHolidaySyncNotice";
 import { WorkList } from "./WorkList";
@@ -33,6 +34,7 @@ function App() {
         {tab === "工作清單" && <WorkList />}
         {tab === "工作板" && <Board />}
         {tab === "甘特圖" && <Gantt />}
+        {tab === "日曆" && <Calendar />}
       </section>
       <PublicHolidaySyncNotice />
     </main>

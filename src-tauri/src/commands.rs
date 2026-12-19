@@ -9,7 +9,8 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use crate::public_holidays::{self, PublicHolidaySource};
 
 use crate::schedule::{
-    Board, DayOffInput, Gantt, Schedule, SearchQuery, WorkDetail, WorkInput, WorkPatch, WorkSummary,
+    Board, CalendarMonth, DayOff, DayOffInput, Gantt, Schedule, SearchQuery, WorkDetail, WorkInput,
+    WorkPatch, WorkSummary,
 };
 
 pub struct AppState(pub Mutex<Schedule>);
@@ -46,6 +47,13 @@ pub fn board(state: State<AppState>) -> CmdResult<Board> {
 pub fn gantt(state: State<AppState>, from: String) -> CmdResult<Gantt> {
     let today = chrono::Local::now().date_naive();
     with(&state, |s| s.gantt(&from, today))
+}
+
+/// `month` 是該月任一天（YYYY-MM-DD）或 YYYY-MM。
+#[tauri::command]
+pub fn calendar(state: State<AppState>, month: String) -> CmdResult<CalendarMonth> {
+    let today = chrono::Local::now().date_naive();
+    with(&state, |s| s.calendar(&month, today))
 }
 
 /// 回傳 `[start, end]`。
@@ -92,6 +100,21 @@ pub fn patch_work(state: State<AppState>, work_id: i64, patch: WorkPatch) -> Cmd
 #[tauri::command]
 pub fn add_day_off(state: State<AppState>, input: DayOffInput) -> CmdResult<i64> {
     with(&state, |s| s.add_day_off(input))
+}
+
+#[tauri::command]
+pub fn list_day_offs(state: State<AppState>) -> CmdResult<Vec<DayOff>> {
+    with(&state, |s| s.list_day_offs())
+}
+
+#[tauri::command]
+pub fn update_day_off(state: State<AppState>, dayoff_id: i64, input: DayOffInput) -> CmdResult<()> {
+    with(&state, |s| s.update_day_off(dayoff_id, input))
+}
+
+#[tauri::command]
+pub fn delete_day_off(state: State<AppState>, dayoff_id: i64) -> CmdResult<()> {
+    with(&state, |s| s.delete_day_off(dayoff_id))
 }
 
 #[derive(Clone, Serialize)]

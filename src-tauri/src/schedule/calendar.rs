@@ -46,6 +46,7 @@ pub fn estimate_hours(
 
 /// 一筆放假，起訖日期都算在內。
 struct Off {
+    id: i64,
     start: NaiveDate,
     end: NaiveDate,
     reason: String,
@@ -61,22 +62,24 @@ impl Calendar {
     /// 載入跟 [start, end] 重疊的放假，依 dayoff_id 排序。
     pub fn load(conn: &Connection, start: NaiveDate, end: NaiveDate) -> rusqlite::Result<Self> {
         let mut stmt = conn.prepare(
-            "SELECT start_date, end_date, reason, read_only FROM day_off
+            "SELECT dayoff_id, start_date, end_date, reason, read_only FROM day_off
              WHERE start_date <= ?2 AND end_date >= ?1 ORDER BY dayoff_id",
         )?;
         let rows = stmt.query_map([start.to_string(), end.to_string()], |r| {
             Ok((
-                r.get::<_, String>(0)?,
+                r.get::<_, i64>(0)?,
                 r.get::<_, String>(1)?,
                 r.get::<_, String>(2)?,
-                r.get::<_, bool>(3)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, bool>(4)?,
             ))
         })?;
         let mut offs = vec![];
         for row in rows {
-            let (s, e, reason, public) = row?;
+            let (id, s, e, reason, public) = row?;
             if let (Ok(start), Ok(end)) = (s.parse(), e.parse()) {
                 offs.push(Off {
+                    id,
                     start,
                     end,
                     reason,
@@ -102,16 +105,24 @@ impl Calendar {
         self.covering(d).next().is_some()
     }
 
-    /// 放假的原因：國定假日優先寫節日名稱；週末不寫自己的放假；
-    /// 有多筆自己的放假時取 dayoff_id 最小的那筆。
-    pub fn label(&self, d: NaiveDate) -> Option<String> {
+    /// 決定放假原因的那筆放假：國定假日優先；週末不寫自訂放假；
+    /// 有多筆自訂放假時取 dayoff_id 最小的那筆。
+    fn labelled(&self, d: NaiveDate) -> Option<&Off> {
         let public = self.covering(d).find(|o| o.public);
         let own = || {
             self.covering(d)
                 .find(|o| !o.public)
                 .filter(|_| !is_weekend(d))
         };
-        public.or_else(own).map(|o| o.reason.clone())
+        public.or_else(own)
+    }
+
+    /// 放假原因，以及原因來自自訂放假時那筆的 dayoff_id。
+    pub fn label(&self, d: NaiveDate) -> (Option<String>, Option<i64>) {
+        match self.labelled(d) {
+            None => (None, None),
+            Some(o) => (Some(o.reason.clone()), (!o.public).then_some(o.id)),
+        }
     }
 
     /// 週末或被任何放假涵蓋。
